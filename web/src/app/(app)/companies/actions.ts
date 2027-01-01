@@ -40,20 +40,6 @@ export async function saveCompany(id: string | null, input: CompanyInput): Promi
   return { ok: true, message: id ? "Company saved" : "Company added", data: result.data.id };
 }
 
-export async function deleteCompany(id: string): Promise<SaveResult> {
-  const result = await authedApi<void>(path(id), { method: "DELETE" });
-  if (!result.ok) return toSaveFailure(result.problem);
-  refresh();
-  return { ok: true, message: "Company deleted", data: undefined };
-}
-
-export async function deactivateCompany(id: string): Promise<SaveResult> {
-  const result = await authedApi<void>(path(id, "/deactivate"), { method: "POST" });
-  if (!result.ok) return toSaveFailure(result.problem);
-  refresh(id);
-  return { ok: true, message: "Company marked as inactive", data: undefined };
-}
-
 export async function saveContact(companyId: string, contactId: string | null, input: ContactInput): Promise<SaveResult> {
   const result = await authedApi<Contact>(path(companyId, contactId ? `/contacts/${contactId}` : "/contacts"), {
     method: contactId ? "PUT" : "POST",
@@ -62,13 +48,6 @@ export async function saveContact(companyId: string, contactId: string | null, i
   if (!result.ok) return toSaveFailure(result.problem);
   refresh(companyId);
   return { ok: true, message: contactId ? "Contact saved" : "Contact added", data: undefined };
-}
-
-export async function deleteContact(companyId: string, contactId: string): Promise<SaveResult> {
-  const result = await authedApi<void>(path(companyId, `/contacts/${contactId}`), { method: "DELETE" });
-  if (!result.ok) return toSaveFailure(result.problem);
-  refresh(companyId);
-  return { ok: true, message: "Contact deleted", data: undefined };
 }
 
 export async function revealContact(companyId: string, contactId: string, field: "phone" | "email", reason: string): Promise<RevealResult> {
@@ -92,13 +71,6 @@ export async function verifyKycDocument(companyId: string, documentId: string): 
   if (!result.ok) return toSaveFailure(result.problem);
   refresh(companyId);
   return { ok: true, message: "Document marked as verified", data: undefined };
-}
-
-export async function deleteKycDocument(companyId: string, documentId: string, reason: string): Promise<SaveResult> {
-  const result = await authedApi<void>(path(companyId, `/kyc/${documentId}`), { method: "DELETE", body: { reason } });
-  if (!result.ok) return toSaveFailure(result.problem);
-  refresh(companyId);
-  return { ok: true, message: "Document deleted", data: undefined };
 }
 
 export async function revealKycNumber(companyId: string, documentId: string, reason: string): Promise<RevealResult> {

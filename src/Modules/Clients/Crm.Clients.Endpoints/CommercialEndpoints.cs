@@ -1,6 +1,7 @@
 using Crm.Clients.Application.Commercial;
 using Crm.Clients.Contracts;
 using Crm.Identity.Contracts;
+using Crm.SharedKernel.Results;
 using Crm.Web.Common.Authorization;
 using Crm.Web.Common.Http;
 using Microsoft.AspNetCore.Builder;
@@ -29,6 +30,36 @@ internal static class CommercialEndpoints
             .Validate<BusinessProfileRequest>()
             .RequirePermission(Permissions.Administration.ManageSettings);
 
+        profile.MapPost("/logo", async (HttpRequest http, BrandingService service, CancellationToken ct) =>
+            {
+                if (!http.HasFormContentType)
+                {
+                    return Uploads.NotMultipart();
+                }
+
+                var file = (await http.ReadFormAsync(ct)).Files.GetFile("file");
+                if (file is null)
+                {
+                    return Error.Validation("files.missing", "Choose the logo.").ToProblem();
+                }
+
+                await using var content = file.OpenReadStream();
+                return (await service.SetLogoAsync(Uploads.ToUpload(file, content), ct)).ToHttp();
+            })
+            .RequirePermission(Permissions.Administration.ManageSettings)
+            .WithSummary("Upload the organisation's logo as multipart form data: file, a JPG or PNG up to 2 MB.");
+
+        // Shown on the sign-in page, so no account is needed.
+        var branding = api.MapGroup("/public/branding").WithTags("Branding");
+        branding.MapGet("/", async (BrandingService service, CancellationToken ct) => Results.Ok(await service.GetAsync(ct)))
+            .AllowAnonymous();
+        branding.MapGet("/logo", async (BrandingService service, CancellationToken ct) =>
+            {
+                var result = await service.OpenLogoAsync(ct);
+                return result.IsFailure ? result.Error.ToProblem() : Results.File(result.Value.Content, result.Value.Info.ContentType);
+            })
+            .AllowAnonymous();
+
         var cards = api.MapGroup("/rate-cards").WithTags("Commercial settings");
         cards.MapGet("/", async (RateCardService service, CancellationToken ct) => Results.Ok(await service.ListAsync(ct)))
             .RequirePermission(Permissions.Administration.ReadSettings);
@@ -42,9 +73,6 @@ internal static class CommercialEndpoints
             .RequirePermission(Permissions.Administration.ManageSettings);
         cards.MapPost("/{id:guid}/copy", async (Guid id, RateCardService service, CancellationToken ct) =>
                 (await service.CopyAsync(id, ct)).ToHttp())
-            .RequirePermission(Permissions.Administration.ManageSettings);
-        cards.MapDelete("/{id:guid}", async (Guid id, RateCardService service, CancellationToken ct) =>
-                (await service.DeleteAsync(id, ct)).ToHttp())
             .RequirePermission(Permissions.Administration.ManageSettings);
     }
 
@@ -80,7 +108,7 @@ internal static class CommercialEndpoints
 
         quotations.MapDelete("/{id:guid}", async (Guid id, QuotationService service, CancellationToken ct) =>
                 (await service.DeleteAsync(id, ct)).ToHttp())
-            .RequirePermission(Permissions.Quotation.Delete);
+            .RequirePermission(Permissions.Quotation.Update);
 
         quotations.MapPost("/{id:guid}/send", async (Guid id, SendQuotationRequest request, QuotationService service, CancellationToken ct) =>
                 (await service.SendAsync(id, request, ct)).ToHttp())

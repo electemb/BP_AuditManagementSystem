@@ -1,0 +1,58 @@
+using Crm.Scheduling.Domain;
+
+namespace Crm.Scheduling.Application.Abstractions;
+
+public interface ISchedulingUnitOfWork
+{
+    Task SaveChangesAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Saves, unless someone else saved the same new rows a moment earlier. In that case the
+    /// pending changes are dropped and false is returned.
+    /// </summary>
+    Task<bool> TrySaveNewAsync(CancellationToken cancellationToken);
+}
+
+public interface IAuditRepository
+{
+    void Add(Audit audit);
+
+    void Add(AuditScheduleChange change);
+
+    /// <summary>The audit with its restricted date, tracked.</summary>
+    Task<Audit?> FindAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Audits with their restricted dates, oldest first. Read-only.</summary>
+    Task<IReadOnlyList<Audit>> ListAsync(AuditStatus? status, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Audit>> FindManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
+    /// <summary>The proformas that already have an audit.</summary>
+    Task<IReadOnlySet<Guid>> ListProformaIdsAsync(CancellationToken cancellationToken);
+
+    /// <summary>The next number in a series, for example AUD in 2027, or OF with year 0.</summary>
+    Task<int> NextNumberAsync(string series, int year, CancellationToken cancellationToken);
+}
+
+public interface IOfferRepository
+{
+    void Add(Offer offer);
+
+    Task<Offer?> FindAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Every offer, newest first. Read-only.</summary>
+    Task<IReadOnlyList<Offer>> ListAsync(CancellationToken cancellationToken);
+
+    /// <summary>The offers of one audit, newest first, tracked.</summary>
+    Task<IReadOnlyList<Offer>> ListForAuditAsync(Guid auditId, CancellationToken cancellationToken);
+
+    /// <summary>Offers still waiting for a reply, tracked.</summary>
+    Task<IReadOnlyList<Offer>> ListOpenAsync(CancellationToken cancellationToken);
+}
+
+public interface IAllocationSettingsRepository
+{
+    void Add(AllocationSettings settings);
+
+    Task<AllocationSettings?> FindAsync(CancellationToken cancellationToken);
+}

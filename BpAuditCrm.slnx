@@ -15,6 +15,13 @@
     <Project Path="src/Modules/Auditors/Crm.Auditors.Endpoints/Crm.Auditors.Endpoints.csproj" />
     <Project Path="src/Modules/Auditors/Crm.Auditors.Infrastructure/Crm.Auditors.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Scheduling/">
+    <Project Path="src/Modules/Scheduling/Crm.Scheduling.Application/Crm.Scheduling.Application.csproj" />
+    <Project Path="src/Modules/Scheduling/Crm.Scheduling.Contracts/Crm.Scheduling.Contracts.csproj" />
+    <Project Path="src/Modules/Scheduling/Crm.Scheduling.Domain/Crm.Scheduling.Domain.csproj" />
+    <Project Path="src/Modules/Scheduling/Crm.Scheduling.Endpoints/Crm.Scheduling.Endpoints.csproj" />
+    <Project Path="src/Modules/Scheduling/Crm.Scheduling.Infrastructure/Crm.Scheduling.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Clients/">
     <Project Path="src/Modules/Clients/Crm.Clients.Application/Crm.Clients.Application.csproj" />
     <Project Path="src/Modules/Clients/Crm.Clients.Contracts/Crm.Clients.Contracts.csproj" />
@@ -37,6 +44,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Crm.ArchitectureTests/Crm.ArchitectureTests.csproj" />
     <Project Path="tests/Crm.Auditors.UnitTests/Crm.Auditors.UnitTests.csproj" />
+    <Project Path="tests/Crm.Scheduling.UnitTests/Crm.Scheduling.UnitTests.csproj" />
     <Project Path="tests/Crm.Clients.UnitTests/Crm.Clients.UnitTests.csproj" />
     <Project Path="tests/Crm.Identity.UnitTests/Crm.Identity.UnitTests.csproj" />
     <Project Path="tests/Crm.IntegrationTests/Crm.IntegrationTests.csproj" />

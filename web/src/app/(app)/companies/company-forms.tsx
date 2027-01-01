@@ -3,23 +3,11 @@
 import { useRouter } from "next/navigation";
 import { Check, FileInput, FormOverlay, RadioCards, Section, SelectInput, TextInput, useFormModel } from "@/components/fields";
 import { GSTIN } from "@/lib/checks";
-import { ConfirmBox, Overlay, useToast } from "@/components/overlay";
-import { Button } from "@/components/ui";
+import { ConfirmBox, useToast } from "@/components/overlay";
 import type { ClientOptions, Company, CompanyListItem, Contact, KycDocument } from "@/lib/client-types";
 import { downloadFile } from "@/lib/download";
 import { todayIso } from "@/lib/format";
-import {
-  deactivateCompany,
-  deleteCompany,
-  deleteContact,
-  deleteKycDocument,
-  saveCompany,
-  saveContact,
-  saveKycDocument,
-  verifyKycDocument,
-  type CompanyInput,
-  type ContactInput,
-} from "./actions";
+import { saveCompany, saveContact, saveKycDocument, verifyKycDocument, type CompanyInput, type ContactInput } from "./actions";
 
 const PAN = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -31,28 +19,21 @@ type CompanyDetails = Omit<CompanyListItem, "facilityCount" | "kycExpiring">;
 export type CompanyDialog =
   | { kind: "add" }
   | { kind: "edit"; company: CompanyDetails }
-  | { kind: "delete"; company: CompanyDetails; facilityCount: number }
   | { kind: "contact"; company: Company; contact?: Contact }
-  | { kind: "delete-contact"; company: Company; contact: Contact }
   | { kind: "kyc"; company: Company; document?: KycDocument }
   | { kind: "open-kyc"; company: Company; document: KycDocument }
-  | { kind: "verify-kyc"; company: Company; document: KycDocument }
-  | { kind: "delete-kyc"; company: Company; document: KycDocument };
+  | { kind: "verify-kyc"; company: Company; document: KycDocument };
 
 export function CompanyDialogs({
   dialog,
   options,
   userId,
-  canUpdate,
   onClose,
-  afterDelete,
 }: {
   dialog: CompanyDialog | null;
   options: ClientOptions;
   userId: string;
-  canUpdate: boolean;
   onClose: () => void;
-  afterDelete?: string;
 }) {
   const toast = useToast();
   const router = useRouter();
@@ -77,68 +58,8 @@ export function CompanyDialogs({
       );
     case "edit":
       return <CompanyForm company={dialog.company} options={options} userId={userId} onClose={onClose} onSaved={saved} />;
-    case "delete": {
-      const { company, facilityCount } = dialog;
-      if (facilityCount > 0) {
-        return (
-          <Overlay
-            size="sm"
-            title={`${company.tradeName} cannot be deleted`}
-            onClose={onClose}
-            footer={
-              <>
-                <Button onClick={onClose}>Close</Button>
-                {canUpdate && company.status === "Active" ? (
-                  <Button
-                    kind="p"
-                    onClick={async () => {
-                      report(await deactivateCompany(company.id));
-                      onClose();
-                    }}
-                  >
-                    Mark as inactive
-                  </Button>
-                ) : null}
-              </>
-            }
-          >
-            <div className="bd">
-              <p className="soft">
-                It is linked to {facilityCount} {facilityCount === 1 ? "facility" : "facilities"}. Deleting it would break those records.
-                {company.status === "Active" ? " Mark it as inactive to stop new work for it." : ""}
-              </p>
-            </div>
-          </Overlay>
-        );
-      }
-      return (
-        <ConfirmBox
-          title={`Delete ${company.tradeName}?`}
-          description="The company, its contacts and its KYC documents will be removed. This cannot be undone."
-          confirmLabel="Delete company"
-          danger
-          onClose={onClose}
-          onConfirm={async () => {
-            const result = await deleteCompany(company.id);
-            report(result);
-            if (result.ok && afterDelete) router.push(afterDelete);
-          }}
-        />
-      );
-    }
     case "contact":
       return <ContactForm company={dialog.company} contact={dialog.contact} options={options} onClose={onClose} onSaved={saved} />;
-    case "delete-contact":
-      return (
-        <ConfirmBox
-          title={`Delete ${dialog.contact.fullName}?`}
-          description={`The contact is removed from ${dialog.company.tradeName}. This cannot be undone.`}
-          confirmLabel="Delete contact"
-          danger
-          onClose={onClose}
-          onConfirm={async () => report(await deleteContact(dialog.company.id, dialog.contact.id))}
-        />
-      );
     case "kyc":
       return <KycForm company={dialog.company} document={dialog.document} options={options} onClose={onClose} onSaved={saved} />;
     case "verify-kyc":
@@ -163,18 +84,6 @@ export function CompanyDialogs({
             const message = await downloadKycFile(dialog.company.id, dialog.document, reason);
             toast(message ?? `${dialog.document.fileName} downloaded`, Boolean(message));
           }}
-        />
-      );
-    case "delete-kyc":
-      return (
-        <ConfirmBox
-          title={`Delete ${dialog.document.type}?`}
-          description="The document and its file are removed. The reason is recorded in the audit log."
-          reasonLabel="Reason for deleting"
-          confirmLabel="Delete document"
-          danger
-          onClose={onClose}
-          onConfirm={async (reason) => report(await deleteKycDocument(dialog.company.id, dialog.document.id, reason))}
         />
       );
     default:
@@ -215,6 +124,7 @@ function CompanyForm({
       taxId: company?.taxId ?? "",
       website: company?.website ?? "",
       ownerId: company?.ownerId ?? (options.owners.some((owner) => owner.id === userId) ? userId : (options.owners[0]?.id ?? "")),
+      // The status has no field. It is sent back as it was.
       status: company?.status ?? "Active",
       dataRegion: company?.dataRegion ?? "India",
       euTransferAllowed: company?.euTransferAllowed ?? false,
@@ -276,7 +186,6 @@ function CompanyForm({
       </Section>
       <Section title="Account">
         <SelectInput form={form} name="ownerId" label="Account owner" required options={options.owners.map((owner) => ({ value: owner.id, label: owner.name }))} />
-        <SelectInput form={form} name="status" label="Status" required placeholder={null} options={["Active", "Inactive"]} />
       </Section>
       <Section title="Data region">
         <RadioCards

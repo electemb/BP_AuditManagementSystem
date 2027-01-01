@@ -19,7 +19,6 @@ const COLUMNS: GridColumn<CompanyListItem>[] = [
   { key: "country", label: "Country", hidden: true, value: (c) => c.country },
   { key: "facilities", label: "Facilities", right: true, value: (c) => c.facilityCount },
   { key: "risk", label: "Risk", value: (c) => c.risk, render: (c) => <Pill tone={c.risk === "Low" ? "ok" : c.risk === "High" ? "bad" : undefined}>{c.risk}</Pill> },
-  { key: "status", label: "Status", value: (c) => c.status, render: (c) => <Pill>{c.status}</Pill> },
   { key: "owner", label: "Owner", value: (c) => c.ownerName ?? "", render: (c) => (c.ownerName ? <Who name={c.ownerName} /> : <Muted>Not assigned</Muted>) },
   { key: "region", label: "Data region", hidden: true, value: (c) => REGION_NAMES[c.dataRegion] },
   { key: "since", label: "Client since", hidden: true, value: (c) => c.clientSince, render: (c) => <span className="num nw">{formatDate(c.clientSince)}</span> },
@@ -67,17 +66,11 @@ export function CompaniesScreen({ companies, options, rights }: { companies: Com
           { label: "View company", icon: "eye", onSelect: () => router.push(`/companies/${company.id}`) },
           rights.update && { label: "Edit company", icon: "pencil", onSelect: () => setDialog({ kind: "edit", company }) },
           rights.create && company.relationship === "Factory" && { label: "Add facility", icon: "factory", onSelect: () => setFacilityDialog({ kind: "add", companyId: company.id }) },
-          rights.remove && {
-            label: "Delete company",
-            icon: "trash-2",
-            danger: true,
-            onSelect: () => setDialog({ kind: "delete", company, facilityCount: company.facilityCount }),
-          },
         ]}
         onOpen={(company) => router.push(`/companies/${company.id}`)}
         empty={["building-2", "No companies yet", "Add the first client to start enrolling its facilities."]}
       />
-      <CompanyDialogs dialog={dialog} options={options} userId={rights.userId} canUpdate={rights.update} onClose={() => setDialog(null)} />
+      <CompanyDialogs dialog={dialog} options={options} userId={rights.userId} onClose={() => setDialog(null)} />
       <FacilityDialogs dialog={facilityDialog} options={options} onClose={() => setFacilityDialog(null)} />
     </>
   );

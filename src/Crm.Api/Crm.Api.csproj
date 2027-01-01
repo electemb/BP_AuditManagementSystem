@@ -12,7 +12,9 @@
     <ProjectReference Include="..\Modules\Clients\Crm.Clients.Endpoints\Crm.Clients.Endpoints.csproj" />
     <ProjectReference Include="..\Modules\Clients\Crm.Clients.Infrastructure\Crm.Clients.Infrastructure.csproj" />
     <ProjectReference Include="..\Modules\Auditors\Crm.Auditors.Endpoints\Crm.Auditors.Endpoints.csproj" />
+    <ProjectReference Include="..\Modules\Scheduling\Crm.Scheduling.Endpoints\Crm.Scheduling.Endpoints.csproj" />
     <ProjectReference Include="..\Modules\Auditors\Crm.Auditors.Infrastructure\Crm.Auditors.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Scheduling\Crm.Scheduling.Infrastructure\Crm.Scheduling.Infrastructure.csproj" />
     <ProjectReference Include="..\Modules\Portals\Crm.Portals.Infrastructure\Crm.Portals.Infrastructure.csproj" />
     <ProjectReference Include="..\BuildingBlocks\Crm.Infrastructure.Common\Crm.Infrastructure.Common.csproj" />
     <ProjectReference Include="..\BuildingBlocks\Crm.Web.Common\Crm.Web.Common.csproj" />

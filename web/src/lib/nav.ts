@@ -2,8 +2,9 @@ import type { Profile } from "./types";
 
 // The main menu, in the order of the approved design. An entry shows when the signed-in
 // user holds any of its permissions; the API enforces the same permissions on every call.
+// Auditors hold permissions for their own records only, and see only the entries made for that.
 
-export type NavItem = { href: string; label: string; icon: string; anyOf?: string[]; built?: boolean };
+export type NavItem = { href: string; label: string; icon: string; anyOf?: string[]; built?: boolean; own?: boolean };
 export type NavGroup = { title: string; items: NavItem[] };
 
 const READ = {
@@ -60,8 +61,8 @@ export const NAV: NavGroup[] = [
   {
     title: "Audits",
     items: [
-      { href: "/allocation", label: "Allocation", icon: "user-search", anyOf: READ.offers },
-      { href: "/offers", label: "Offers", icon: "send", anyOf: READ.offers },
+      { href: "/allocation", label: "Allocation", icon: "user-search", anyOf: READ.offers, built: true },
+      { href: "/offers", label: "Offers", icon: "send", anyOf: READ.offers, built: true },
       { href: "/audits", label: "All audits", icon: "clipboard-list", anyOf: READ.sched },
       { href: "/visits", label: "Visits and expenses", icon: "map-pin", anyOf: READ.visit },
       { href: "/portal", label: "Portal tracking", icon: "monitor-check", anyOf: READ.portal },
@@ -74,6 +75,7 @@ export const NAV: NavGroup[] = [
     items: [
       { href: "/auditors", label: "Auditor pool", icon: "users", anyOf: READ.pool, built: true },
       { href: "/audit-firms", label: "Audit firms", icon: "briefcase", anyOf: READ.pool, built: true },
+      { href: "/code-of-conduct", label: "Code of conduct", icon: "scroll-text", anyOf: READ.pool, built: true, own: true },
       { href: "/payables", label: "Auditor payables", icon: "wallet", anyOf: READ.payables },
     ],
   },
@@ -99,7 +101,10 @@ export const NAV: NavGroup[] = [
 export function navFor(profile: Profile): NavGroup[] {
   return NAV.map((group) => ({
     title: group.title,
-    items: group.items.filter((item) => !item.anyOf || item.anyOf.some((permission) => permission in profile.permissions)),
+    items: group.items.filter((item) => {
+      if (!item.anyOf) return profile.userType === "Employee" || item.href === "/dashboard";
+      return item.anyOf.some((permission) => profile.permissions[permission] === "All" || (item.own && permission in profile.permissions));
+    }),
   })).filter((group) => group.items.length > 0);
 }
 

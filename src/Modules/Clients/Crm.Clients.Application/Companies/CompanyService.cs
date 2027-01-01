@@ -18,7 +18,6 @@ public sealed class CompanyService(
     IClientsUnitOfWork unitOfWork,
     ClientAccess access,
     IUserLookup users,
-    IFileStore files,
     IAuditTrail audit)
 {
     internal const string EntityType = "Company";
@@ -78,57 +77,6 @@ public sealed class CompanyService(
         return await ToResponseAsync(company, cancellationToken);
     }
 
-    /// <summary>The alternative to deleting a company that other records depend on.</summary>
-    public async Task<Result> MarkInactiveAsync(Guid id, CancellationToken cancellationToken)
-    {
-        var company = await companies.FindAsync(id, cancellationToken);
-        if (company is null)
-        {
-            return ClientsErrors.CompanyNotFound;
-        }
-
-        company.MarkInactive(access.Now);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        await audit.WriteAsync(new AuditRecord("Update", EntityType, company.TradeName, company.Id, "Marked as inactive."), cancellationToken);
-        return Result.Success();
-    }
-
-    public async Task<Result> DeleteAsync(Guid id, CancellationToken cancellationToken)
-    {
-        var company = await companies.FindAsync(id, cancellationToken);
-        if (company is null)
-        {
-            return ClientsErrors.CompanyNotFound;
-        }
-
-        var linked = (await facilities.ListAsync(id, cancellationToken)).Count;
-        if (linked > 0)
-        {
-            return ClientsErrors.CompanyInUse(company.TradeName, linked);
-        }
-
-        var paidFor = await enrollments.CountForCompanyAsync(id, cancellationToken);
-        if (paidFor > 0)
-        {
-            return ClientsErrors.CompanyPaysFor(company.TradeName, paidFor);
-        }
-
-        Guid[] fileIds = [.. company.KycDocuments.Select(d => d.FileId)];
-        companies.Remove(company);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        foreach (var fileId in fileIds)
-        {
-            await files.DeleteAsync(fileId, cancellationToken);
-        }
-
-        await audit.WriteAsync(
-            new AuditRecord(
-                "Delete", EntityType, company.TradeName, company.Id,
-                $"{company.Contacts.Count} contacts and {fileIds.Length} KYC documents removed with it."),
-            cancellationToken);
-        return Result.Success();
-    }
-
     public async Task<Result<ContactResponse>> SaveContactAsync(
         Guid companyId, Guid? contactId, ContactRequest request, CancellationToken cancellationToken)
     {
@@ -172,21 +120,6 @@ public sealed class CompanyService(
             new AuditRecord(contactId is null ? "Create" : "Update", "Contact", $"{contact.FullName}, {company.TradeName}", contact.Id),
             cancellationToken);
         return ToResponse(contact);
-    }
-
-    public async Task<Result> RemoveContactAsync(Guid companyId, Guid contactId, CancellationToken cancellationToken)
-    {
-        var company = await companies.FindAsync(companyId, cancellationToken);
-        var contact = company?.Contacts.SingleOrDefault(c => c.Id == contactId);
-        if (company is null || contact is null)
-        {
-            return company is null ? ClientsErrors.CompanyNotFound : ClientsErrors.ContactNotFound;
-        }
-
-        company.RemoveContact(contactId);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        await audit.WriteAsync(new AuditRecord("Delete", "Contact", $"{contact.FullName}, {company.TradeName}", contactId), cancellationToken);
-        return Result.Success();
     }
 
     public async Task<Result<RevealResponse>> RevealContactAsync(

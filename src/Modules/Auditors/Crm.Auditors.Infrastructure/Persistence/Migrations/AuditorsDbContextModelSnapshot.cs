@@ -129,6 +129,23 @@ namespace Crm.Auditors.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("base_city");
 
+                    b.Property<DateTimeOffset?>("ConductAcceptedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("conduct_accepted_at");
+
+                    b.Property<string>("ConductVersion")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("conduct_version");
+
+                    b.Property<DateOnly?>("ContractFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("contract_from");
+
+                    b.Property<DateOnly?>("ContractTo")
+                        .HasColumnType("date")
+                        .HasColumnName("contract_to");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -142,6 +159,12 @@ namespace Crm.Auditors.Infrastructure.Persistence.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)")
                         .HasColumnName("email");
+
+                    b.Property<string>("Employment")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("employment");
 
                     b.Property<string>("EndReason")
                         .HasMaxLength(500)
@@ -256,12 +279,6 @@ namespace Crm.Auditors.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("terms_signed");
 
-                    b.Property<string>("Type")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
-                        .HasColumnName("type");
-
                     b.Property<Guid?>("UserId")
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
@@ -321,6 +338,45 @@ namespace Crm.Auditors.Infrastructure.Persistence.Migrations
                     b.ToTable("availability_periods", "auditors");
                 });
 
+            modelBuilder.Entity("Crm.Auditors.Domain.CodeOfConduct", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("InForceFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("in_force_from");
+
+                    b.Property<DateTimeOffset>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<Guid?>("PublishedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("published_by");
+
+                    b.Property<string>("Sections")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("sections");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_codes_of_conduct");
+
+                    b.HasIndex("Version")
+                        .IsUnique()
+                        .HasDatabaseName("ix_codes_of_conduct_version");
+
+                    b.ToTable("codes_of_conduct", "auditors");
+                });
+
             modelBuilder.Entity("Crm.Auditors.Domain.ConflictDeclaration", b =>
                 {
                     b.Property<Guid>("Id")
@@ -355,6 +411,146 @@ namespace Crm.Auditors.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_conflict_declarations_company_id");
 
                     b.ToTable("conflict_declarations", "auditors");
+                });
+
+            modelBuilder.Entity("Crm.Auditors.Domain.CvEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AuditorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("auditor_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("FileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("file_id");
+
+                    b.Property<string>("FileName")
+                        .HasMaxLength(260)
+                        .HasColumnType("character varying(260)")
+                        .HasColumnName("file_name");
+
+                    b.Property<DateOnly?>("From")
+                        .HasColumnType("date")
+                        .HasColumnName("from");
+
+                    b.Property<decimal?>("Hours")
+                        .HasPrecision(7, 1)
+                        .HasColumnType("numeric(7,1)")
+                        .HasColumnName("hours");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Level")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("level");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notes");
+
+                    b.Property<string>("Organisation")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("organisation");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("reference");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<DateOnly?>("To")
+                        .HasColumnType("date")
+                        .HasColumnName("to");
+
+                    b.Property<int?>("Year")
+                        .HasColumnType("integer")
+                        .HasColumnName("year");
+
+                    b.HasKey("Id")
+                        .HasName("pk_cv_entries");
+
+                    b.HasIndex("AuditorId")
+                        .HasDatabaseName("ix_cv_entries_auditor_id");
+
+                    b.ToTable("cv_entries", "auditors");
+                });
+
+            modelBuilder.Entity("Crm.Auditors.Domain.PastAudit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("AuditedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("audited_on");
+
+                    b.Property<Guid>("AuditorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("auditor_id");
+
+                    b.Property<string>("Client")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("client");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("ManDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("man_days");
+
+                    b.Property<Guid?>("ProofFileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("proof_file_id");
+
+                    b.Property<string>("ProofFileName")
+                        .HasMaxLength(260)
+                        .HasColumnType("character varying(260)")
+                        .HasColumnName("proof_file_name");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("role");
+
+                    b.Property<string>("SchemeCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("scheme_code");
+
+                    b.HasKey("Id")
+                        .HasName("pk_past_audits");
+
+                    b.HasIndex("AuditorId")
+                        .HasDatabaseName("ix_past_audits_auditor_id");
+
+                    b.ToTable("past_audits", "auditors");
                 });
 
             modelBuilder.Entity("Crm.Auditors.Domain.Qualification", b =>
@@ -441,6 +637,26 @@ namespace Crm.Auditors.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_conflict_declarations_auditors_auditor_id");
                 });
 
+            modelBuilder.Entity("Crm.Auditors.Domain.CvEntry", b =>
+                {
+                    b.HasOne("Crm.Auditors.Domain.Auditor", null)
+                        .WithMany("Cv")
+                        .HasForeignKey("AuditorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_cv_entries_auditors_auditor_id");
+                });
+
+            modelBuilder.Entity("Crm.Auditors.Domain.PastAudit", b =>
+                {
+                    b.HasOne("Crm.Auditors.Domain.Auditor", null)
+                        .WithMany("PastAudits")
+                        .HasForeignKey("AuditorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_past_audits_auditors_auditor_id");
+                });
+
             modelBuilder.Entity("Crm.Auditors.Domain.Qualification", b =>
                 {
                     b.HasOne("Crm.Auditors.Domain.Auditor", null)
@@ -456,6 +672,10 @@ namespace Crm.Auditors.Infrastructure.Persistence.Migrations
                     b.Navigation("Availability");
 
                     b.Navigation("Conflicts");
+
+                    b.Navigation("Cv");
+
+                    b.Navigation("PastAudits");
 
                     b.Navigation("Qualifications");
                 });

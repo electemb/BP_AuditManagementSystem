@@ -1,6 +1,6 @@
 "use client";
 
-import { Section, SelectInput, TextArea, TextInput, useFormModel } from "@/components/fields";
+import { FileInput, Section, SelectInput, TextArea, TextInput, useFormModel } from "@/components/fields";
 import { useToast } from "@/components/overlay";
 import { Button, Note, Panel } from "@/components/ui";
 import type { BusinessProfile } from "@/lib/client-types";
@@ -19,7 +19,17 @@ export function BusinessDetails({ profile, canEdit }: { profile: BusinessProfile
       className="stack"
       onSubmit={(event) => {
         event.preventDefault();
-        void form.submit(saveBusinessProfile, (message) => toast(message));
+        void form.submit(
+          ({ logo, ...values }) => {
+            const file = logo ? new FormData() : null;
+            if (file && logo) file.set("file", logo);
+            return saveBusinessProfile(values, file);
+          },
+          (message) => {
+            form.set("logo", null);
+            toast(message);
+          },
+        );
       }}
     >
       {form.error ? <Note kind="bad">{form.error}</Note> : null}
@@ -29,6 +39,7 @@ export function BusinessDetails({ profile, canEdit }: { profile: BusinessProfile
         description={profile.updatedAt ? `Printed on quotations and agreements. Last changed ${formatDateTime(profile.updatedAt)}` : "Printed on quotations and agreements."}
       >
         <Section>
+          <TextInput form={form} name="appName" label="Application name" required readOnly={readOnly} hint="Shown in the menu, the sign-in page and the browser tab" />
           <TextInput form={form} name="tradingName" label="Trading name" required readOnly={readOnly} />
           <TextInput form={form} name="legalName" label="Legal name" required readOnly={readOnly} />
           <TextInput form={form} name="gstin" label="GSTIN" required upper readOnly={readOnly} />
@@ -36,6 +47,9 @@ export function BusinessDetails({ profile, canEdit }: { profile: BusinessProfile
           <SelectInput form={form} name="state" label="State" required options={profile.states} disabled={readOnly} hint="Clients in this state pay CGST and SGST. Others in India pay IGST." />
           <TextInput form={form} name="phone" type="tel" label="Phone" required readOnly={readOnly} />
           <TextInput form={form} name="email" type="email" label="Billing email" required readOnly={readOnly} />
+          {canEdit ? (
+            <FileInput form={form} name="logo" label="Logo" optional span={6} accept=".jpg,.jpeg,.png" help="JPG or PNG, up to 2 MB" current={profile.logoFileName ?? undefined} />
+          ) : null}
           <TextArea form={form} name="address" label="Address" required />
         </Section>
       </Panel>

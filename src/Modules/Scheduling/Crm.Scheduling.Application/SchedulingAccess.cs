@@ -1,0 +1,59 @@
+using Crm.Identity.Contracts;
+using Crm.Scheduling.Contracts;
+using Crm.Scheduling.Domain;
+using Crm.SharedKernel.Security;
+
+namespace Crm.Scheduling.Application;
+
+/// <summary>What one reader may do in allocation. Worked out once for a request.</summary>
+public sealed record SchedulingRights(bool Read, bool SetDates, bool SeeSemiAnnounced, bool SeeUnannounced, bool Allocate, bool UpdateOffers)
+{
+    /// <summary>
+    /// The one place that decides who may see the exact day of an audit (SRS FR-SCH-03, FR-SCH-04).
+    /// An announced date is open to everyone who can see the audit.
+    /// </summary>
+    public bool SeesDateOf(Audit audit) => audit.Communication switch
+    {
+        CommunicationType.SemiAnnounced => SeeSemiAnnounced,
+        CommunicationType.Unannounced => SeeUnannounced,
+        _ => true,
+    };
+
+    /// <summary>A secret date can only be set by someone who is allowed to know it.</summary>
+    public bool MaySet(CommunicationType communication) => SetDates && communication switch
+    {
+        CommunicationType.SemiAnnounced => SeeSemiAnnounced,
+        CommunicationType.Unannounced => SeeUnannounced,
+        _ => true,
+    };
+
+    public AllocationRights ToContract() => new(SetDates, SetDates && SeeSemiAnnounced && SeeUnannounced, Allocate, UpdateOffers);
+}
+
+/// <summary>What the signed-in user may do with scheduling and offers, and the business date.</summary>
+public sealed class SchedulingAccess(ICurrentUser currentUser, IPermissionService permissions, TimeProvider clock)
+{
+    /// <summary>The business runs on India time, which has no daylight saving.</summary>
+    private static readonly TimeSpan BusinessOffset = new(5, 30, 0);
+
+    public Guid UserId => currentUser.UserId ?? throw new InvalidOperationException("No user is signed in.");
+
+    public DateTimeOffset Now => clock.GetUtcNow();
+
+    public DateOnly Today => DateOnly.FromDateTime(Now.ToOffset(BusinessOffset).DateTime);
+
+    /// <summary>
+    /// Whether the user holds the permission for every audit. Auditors hold these permissions
+    /// for their own audits only, which counts for nothing here until auditors have accounts.
+    /// </summary>
+    public async ValueTask<bool> MayAsync(string permission, CancellationToken cancellationToken) =>
+        await permissions.GetScopeAsync(currentUser.Roles, permission, cancellationToken) == PermissionScope.All;
+
+    public async ValueTask<SchedulingRights> RightsAsync(CancellationToken cancellationToken) => new(
+        await MayAsync(Permissions.Offers.Read, cancellationToken),
+        await MayAsync(Permissions.Scheduling.Update, cancellationToken),
+        await MayAsync(Permissions.Scheduling.ReadSemiAnnouncedDate, cancellationToken),
+        await MayAsync(Permissions.Scheduling.ReadUnannouncedDate, cancellationToken),
+        await MayAsync(Permissions.Offers.Create, cancellationToken),
+        await MayAsync(Permissions.Offers.Update, cancellationToken));
+}

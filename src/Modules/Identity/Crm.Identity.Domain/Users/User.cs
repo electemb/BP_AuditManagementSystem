@@ -106,6 +106,9 @@ public sealed class User : IdentityUser<Guid>
         FullName = fullName.Trim();
     }
 
+    /// <summary>Follows a move between the payroll and an outside engagement. The roles change with it.</summary>
+    public void ChangeType(UserType userType) => UserType = userType;
+
     public void RecordSignIn(DateTimeOffset now) => LastSignInAt = now;
 
     public void RecordPasswordChange(DateTimeOffset now) => PasswordChangedAt = now;

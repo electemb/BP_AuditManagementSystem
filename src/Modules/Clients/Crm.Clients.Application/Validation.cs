@@ -222,19 +222,6 @@ public sealed class EnrollmentApplicationRequestValidator : AbstractValidator<En
     }
 }
 
-public sealed class EnrollmentUpdateRequestValidator : AbstractValidator<EnrollmentUpdateRequest>
-{
-    public EnrollmentUpdateRequestValidator()
-    {
-        RuleFor(x => x.FacilityId).NotEmpty().WithMessage("Choose a facility.");
-        RuleFor(x => x.SchemeCode).NotEmpty().WithMessage("Choose a scheme.").MaximumLength(20);
-        RuleFor(x => x.PayingCompanyId).NotEmpty().WithMessage("Choose the paying party.");
-        RuleFor(x => x.OwnerId).NotEmpty().WithMessage("Choose an owner.");
-        RuleFor(x => x.Source).Must(Rules.IsName<Domain.Enrollments.EnrollmentSource>).WithMessage("Choose where it came from.");
-        RuleFor(x => x.ScopeNotes).MaximumLength(Domain.Enrollments.Enrollment.NotesMaxLength);
-    }
-}
-
 public sealed class CreateEnrollmentLinkRequestValidator : AbstractValidator<CreateEnrollmentLinkRequest>
 {
     public CreateEnrollmentLinkRequestValidator()
@@ -265,6 +252,7 @@ public sealed class BusinessProfileRequestValidator : AbstractValidator<Business
 {
     public BusinessProfileRequestValidator()
     {
+        RuleFor(x => x.AppName).NotEmpty().WithMessage("Enter the application name.").MaximumLength(BusinessProfile.AppNameMaxLength);
         RuleFor(x => x.TradingName).NotEmpty().WithMessage("Enter the trading name.").MaximumLength(BusinessProfile.NameMaxLength);
         RuleFor(x => x.LegalName).NotEmpty().WithMessage("Enter the legal name.").MaximumLength(BusinessProfile.NameMaxLength);
         RuleFor(x => x.Gstin).Must(v => !string.IsNullOrWhiteSpace(v) && System.Text.RegularExpressions.Regex.IsMatch(v.Trim().ToUpperInvariant(), Rules.GstinPattern))

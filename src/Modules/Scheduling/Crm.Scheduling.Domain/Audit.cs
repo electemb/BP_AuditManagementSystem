@@ -1,0 +1,249 @@
+namespace Crm.Scheduling.Domain;
+
+public enum AuditStatus
+{
+    /// <summary>Paid for, and waiting for dates and an auditor.</summary>
+    ReadyToSchedule,
+    Scheduled,
+    Cancelled,
+}
+
+/// <summary>How the client is told about the audit (SRS FR-SCH-01).</summary>
+public enum CommunicationType
+{
+    /// <summary>The client gets the exact date.</summary>
+    Announced,
+
+    /// <summary>The client gets a date range only.</summary>
+    SemiAnnounced,
+
+    /// <summary>The client gets no notice.</summary>
+    Unannounced,
+}
+
+/// <summary>What is audited, for whom, and the paid engagement it comes from.</summary>
+public sealed record AuditSubject(
+    Guid ProformaId,
+    Guid AgreementId,
+    Guid QuotationId,
+    Guid EnrollmentId,
+    Guid CompanyId,
+    Guid PayingCompanyId,
+    Guid FacilityId,
+    string SchemeCode,
+    int ManDays);
+
+/// <param name="WindowFrom">The date range told to the client or shown on offers. Not used for an announced audit.</param>
+/// <param name="ClientConfirmed">Only an announced audit is confirmed by the client.</param>
+public sealed record AuditDates(CommunicationType Communication, DateOnly? WindowFrom, DateOnly? WindowTo, DateOnly FirstDay, bool ClientConfirmed);
+
+/// <summary>
+/// One audit to deliver. It appears once its advance is received or a credit exception is
+/// approved, gets its dates, and is then given to an auditor by an accepted offer.
+/// The first day on site is kept in a table of its own, because for semi-announced and
+/// unannounced audits only some roles may know it (SRS FR-SCH-03, FR-SCH-04).
+/// </summary>
+public sealed class Audit
+{
+    public const int NumberMaxLength = 24;
+    public const int SchemeCodeMaxLength = 20;
+
+    private Audit()
+    {
+    }
+
+    public Guid Id { get; private set; }
+
+    /// <summary>For example AUD-2027-0001.</summary>
+    public string Number { get; private set; } = string.Empty;
+
+    /// <summary>The proforma whose payment cleared this audit. One audit for each.</summary>
+    public Guid ProformaId { get; private set; }
+
+    public Guid AgreementId { get; private set; }
+
+    public Guid QuotationId { get; private set; }
+
+    public Guid EnrollmentId { get; private set; }
+
+    public Guid CompanyId { get; private set; }
+
+    public Guid PayingCompanyId { get; private set; }
+
+    public Guid FacilityId { get; private set; }
+
+    public string SchemeCode { get; private set; } = string.Empty;
+
+    /// <summary>Days on site.</summary>
+    public int ManDays { get; private set; }
+
+    public AuditStatus Status { get; private set; }
+
+    public CommunicationType? Communication { get; private set; }
+
+    public DateOnly? WindowFrom { get; private set; }
+
+    public DateOnly? WindowTo { get; private set; }
+
+    public bool ClientConfirmed { get; private set; }
+
+    /// <summary>Whether a first day is set. Safe to show to anyone; the day itself is in <see cref="Schedule"/>.</summary>
+    public bool HasDate { get; private set; }
+
+    /// <summary>The restricted record of the first day on site.</summary>
+    public AuditSchedule? Schedule { get; private set; }
+
+    public Guid? AuditorId { get; private set; }
+
+    public DateTimeOffset? AssignedAt { get; private set; }
+
+    public DateTimeOffset CreatedAt { get; private set; }
+
+    public DateTimeOffset UpdatedAt { get; private set; }
+
+    /// <summary>Whether the exact day is kept from the client before the visit.</summary>
+    public bool IsSecret => HasDate && Communication is CommunicationType.SemiAnnounced or CommunicationType.Unannounced;
+
+    public static string NumberFor(int year, int sequence) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"AUD-{year}-{sequence:D4}");
+
+    public static Audit Create(string number, AuditSubject subject, DateTimeOffset now) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        Number = number,
+        ProformaId = subject.ProformaId,
+        AgreementId = subject.AgreementId,
+        QuotationId = subject.QuotationId,
+        EnrollmentId = subject.EnrollmentId,
+        CompanyId = subject.CompanyId,
+        PayingCompanyId = subject.PayingCompanyId,
+        FacilityId = subject.FacilityId,
+        SchemeCode = subject.SchemeCode,
+        ManDays = Math.Max(1, subject.ManDays),
+        Status = AuditStatus.ReadyToSchedule,
+        CreatedAt = now,
+        UpdatedAt = now,
+    };
+
+    /// <summary>The last day on site for an audit that starts on the given day.</summary>
+    public DateOnly LastDayFrom(DateOnly firstDay) => firstDay.AddDays(ManDays - 1);
+
+    /// <summary>
+    /// Sets or changes the dates while the audit waits for an auditor.
+    /// </summary>
+    /// <returns>The change to keep in the restricted history, or null when the audit is not waiting for an auditor or the dates do not fit together.</returns>
+    public AuditScheduleChange? SetDates(AuditDates dates, Guid changedBy, DateTimeOffset now)
+    {
+        var announced = dates.Communication == CommunicationType.Announced;
+        if (Status != AuditStatus.ReadyToSchedule)
+        {
+            return null;
+        }
+
+        if (!announced)
+        {
+            if (dates.WindowFrom is not { } from || dates.WindowTo is not { } to || to < from || dates.FirstDay < from || dates.FirstDay > to)
+            {
+                return null;
+            }
+        }
+
+        var before = Schedule?.FirstDay;
+        Communication = dates.Communication;
+        WindowFrom = announced ? null : dates.WindowFrom;
+        WindowTo = announced ? null : dates.WindowTo;
+        ClientConfirmed = announced && dates.ClientConfirmed;
+        HasDate = true;
+        if (Schedule is null)
+        {
+            Schedule = new AuditSchedule(Id, dates.FirstDay);
+        }
+        else
+        {
+            Schedule.MoveTo(dates.FirstDay);
+        }
+
+        UpdatedAt = now;
+        return new AuditScheduleChange(Id, before, dates.FirstDay, changedBy, now);
+    }
+
+    /// <summary>Gives the audit to an auditor who has agreed.</summary>
+    public bool Assign(Guid auditorId, DateTimeOffset now)
+    {
+        if (Status != AuditStatus.ReadyToSchedule || !HasDate)
+        {
+            return false;
+        }
+
+        AuditorId = auditorId;
+        AssignedAt = now;
+        Status = AuditStatus.Scheduled;
+        UpdatedAt = now;
+        return true;
+    }
+
+    /// <summary>Takes the audit back from its auditor, so that another can be chosen (SRS FR-SCH-12).</summary>
+    public bool Unassign(DateTimeOffset now)
+    {
+        if (Status != AuditStatus.Scheduled)
+        {
+            return false;
+        }
+
+        AuditorId = null;
+        AssignedAt = null;
+        Status = AuditStatus.ReadyToSchedule;
+        UpdatedAt = now;
+        return true;
+    }
+}
+
+/// <summary>The first day on site. Read only through the date guard.</summary>
+public sealed class AuditSchedule
+{
+    private AuditSchedule()
+    {
+    }
+
+    internal AuditSchedule(Guid auditId, DateOnly firstDay)
+    {
+        AuditId = auditId;
+        FirstDay = firstDay;
+    }
+
+    public Guid AuditId { get; private set; }
+
+    public DateOnly FirstDay { get; private set; }
+
+    internal void MoveTo(DateOnly firstDay) => FirstDay = firstDay;
+}
+
+/// <summary>One change of the first day. Kept apart from the audit log, which people without access to secret dates can read.</summary>
+public sealed class AuditScheduleChange
+{
+    private AuditScheduleChange()
+    {
+    }
+
+    internal AuditScheduleChange(Guid auditId, DateOnly? oldDay, DateOnly newDay, Guid changedBy, DateTimeOffset changedAt)
+    {
+        Id = Guid.CreateVersion7();
+        AuditId = auditId;
+        OldDay = oldDay;
+        NewDay = newDay;
+        ChangedBy = changedBy;
+        ChangedAt = changedAt;
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid AuditId { get; private set; }
+
+    public DateOnly? OldDay { get; private set; }
+
+    public DateOnly NewDay { get; private set; }
+
+    public Guid ChangedBy { get; private set; }
+
+    public DateTimeOffset ChangedAt { get; private set; }
+}

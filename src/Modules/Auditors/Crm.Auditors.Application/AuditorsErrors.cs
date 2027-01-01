@@ -12,6 +12,13 @@ internal static class AuditorsErrors
 
     public static readonly Error PeriodNotFound = Error.NotFound("auditors.availability_not_found", "These dates no longer exist.");
 
+    public static readonly Error CvEntryNotFound = Error.NotFound("auditors.cv_not_found", "This entry no longer exists.");
+
+    public static readonly Error LastEducation = Error.Conflict(
+        "auditors.last_education", "An auditor needs at least one education entry. Add another before removing this one.");
+
+    public static readonly Error NotAnAuditor = Error.Forbidden("conduct.not_an_auditor", "Only an auditor can accept the code of conduct.");
+
     public static readonly Error FileMissing = Error.NotFound("auditors.file_missing", "No file is stored for this.");
 
     public static readonly Error NotAllowed = Error.Forbidden("auditors.not_allowed", "You do not have permission to do this.");

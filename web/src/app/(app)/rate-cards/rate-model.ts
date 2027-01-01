@@ -93,6 +93,9 @@ export function bandErrors(errors: Record<string, string[]>): Record<string, str
 export const bandLabel = (workersUpTo: number) => (workersUpTo >= OPEN_ENDED ? "Larger" : `To ${workersUpTo}`);
 
 export type ProfileValues = {
+  appName: string;
+  /** A newly chosen logo. Null keeps the one in use. */
+  logo: File | null;
   tradingName: string;
   legalName: string;
   gstin: string;
@@ -110,6 +113,8 @@ export type ProfileValues = {
 
 export function profileValues(profile: BusinessProfile): ProfileValues {
   return {
+    appName: profile.appName,
+    logo: null,
     tradingName: profile.tradingName,
     legalName: profile.legalName,
     gstin: profile.gstin,
@@ -130,6 +135,8 @@ const percent = (text: string) => text.trim() !== "" && Number.isFinite(Number(t
 
 export function checkProfile(values: ProfileValues): Record<string, string> {
   const errors: Record<string, string> = {};
+  if (!values.appName.trim()) errors.appName = "Enter the application name.";
+  if (values.logo && (values.logo.size === 0 || values.logo.size > 2 * 1024 * 1024)) errors.logo = "The logo must be 2 MB or smaller, and not empty.";
   if (!values.tradingName.trim()) errors.tradingName = "Enter the trading name.";
   if (!values.legalName.trim()) errors.legalName = "Enter the legal name.";
   if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(values.gstin.trim().toUpperCase())) errors.gstin = "Enter a 15-character GSTIN like 33AAKCK7310M1Z4.";
@@ -146,7 +153,7 @@ export function checkProfile(values: ProfileValues): Record<string, string> {
   return errors;
 }
 
-export function profilePayload(values: ProfileValues) {
+export function profilePayload(values: Omit<ProfileValues, "logo">) {
   return {
     ...values,
     advancePercent: Number(values.advancePercent),

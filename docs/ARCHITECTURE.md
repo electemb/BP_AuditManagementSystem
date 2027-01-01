@@ -110,7 +110,7 @@ flowchart LR
 | `commercial` | Rate cards, business details, quotation revisions, discounts, agreements, client signing link. Built inside the Clients module (schema `crm`), so a quotation reads the enrollment, company and facility directly | FR-QT-* |
 | `billing` | Proforma, payments, credit exceptions, GST invoices, credit notes, ageing. Proformas, payments, credit exceptions, bank accounts, tax invoices, credit notes and ageing are built inside the Clients module (schema `crm`), so signing an agreement and raising its proforma are one transaction | FR-FIN-* |
 | `auditors` | Auditor pool, audit firms, qualifications, availability, conflicts, external terms. Built as its own module (schema `auditors`); it reads companies and schemes through the other modules' contracts | FR-ADR-*, FR-SCH-05 |
-| `scheduling` | Audits, dates, offers, allocation, visits, internal review | FR-SCH-*, FR-VIS-*, FR-REV-* |
+| `scheduling` | Audits, dates, offers, allocation, visits, internal review. Audits, dates, eligibility, offers and the allocation settings are built as their own module (schema `scheduling`); it reads cleared engagements from Clients and the roster from Auditors through their contracts | FR-SCH-*, FR-VIS-*, FR-REV-* |
 | `portals` | Schemes, portal references, stage history, report copy, findings tracker | FR-PRT-*, FR-NC-*, FR-CAP-*, FR-REV-06 |
 | `payables` | External auditor fees, auditor expenses, approval, payment status | FR-PAY-*, FR-VIS-05 |
 | `notifications` | Templates, disclosure guard, inbox, dispatch | §3.13 |
@@ -134,6 +134,8 @@ flowchart LR
 | Availability | Leave and audit calendar | Declares available dates |
 | Cost | Man-day cost for utilisation reports | Agreed fee per day or per audit, by scheme |
 | After the audit | Expense claim | Fee and expense payable |
+
+The pool records three employment types: full time (internal), freelancer and contract (both external; a contract has a period and may be through an audit firm). Every auditor has a login, a CV and an audit history, and must accept the code of conduct in force before any offer.
 | Access | Own audits | Own audits only. No client pricing, research findings or other auditors |
 
 An external auditor cannot be offered work until terms are signed and KYC is verified. When the engagement ends, access is revoked and history is kept.
@@ -237,6 +239,7 @@ src/
     Clients/                          # Built: leads, companies, contacts, KYC documents, facilities, enrollments, consent, client links, client research, rate cards, quotations, agreements, proformas, payments, tax invoices, credit notes (schema crm)
     Portals/                          # Built so far: the scheme catalogue (Domain, Contracts, Infrastructure)
     Auditors/                         # Built: audit firms, auditors, qualifications, conflicts, leave and availability (schema auditors)
+    Scheduling/                       # Built so far: audits, dates, eligibility, offers, allocation settings (schema scheduling)
     Billing/ Payables/ ...
 tests/
   Crm.ArchitectureTests/

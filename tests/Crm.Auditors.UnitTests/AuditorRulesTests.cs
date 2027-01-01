@@ -14,7 +14,7 @@ public class AuditorRulesTests
     [Fact]
     public void An_employee_is_active_at_once_and_keeps_nothing_an_external_auditor_needs()
     {
-        var auditor = New(AuditorType.Internal, firmId: Guid.NewGuid(), basis: FeeBasis.PerAudit);
+        var auditor = New(EmploymentType.FullTime, firmId: Guid.NewGuid(), basis: FeeBasis.PerAudit);
 
         Assert.Equal(AuditorStatus.Active, auditor.Status);
         Assert.Null(auditor.FirmId);
@@ -29,7 +29,7 @@ public class AuditorRulesTests
     [Fact]
     public void An_external_auditor_is_onboarding_until_every_step_is_done()
     {
-        var auditor = New(AuditorType.External);
+        var auditor = New(EmploymentType.Freelancer);
         Assert.Equal(AuditorStatus.Onboarding, auditor.Status);
 
         auditor.SetOnboarding(kycVerified: true, termsSigned: true, ndaSigned: true);
@@ -48,7 +48,7 @@ public class AuditorRulesTests
     [Fact]
     public void Steps_are_ticked_off_one_at_a_time_and_only_once()
     {
-        var auditor = New(AuditorType.External);
+        var auditor = New(EmploymentType.Freelancer);
         auditor.SetBank("Sample Bank", "SMPL0001184", Account);
 
         Assert.True(auditor.CompleteStep(OnboardingStep.Kyc));
@@ -62,15 +62,17 @@ public class AuditorRulesTests
     [Fact]
     public void Moving_to_the_payroll_drops_the_firm_the_bank_and_the_onboarding()
     {
-        var auditor = New(AuditorType.External, firmId: Guid.NewGuid());
+        var auditor = New(EmploymentType.Contract, firmId: Guid.NewGuid());
         auditor.SetPan(new ProtectedNumber("cipher", "821K", 10));
         auditor.SetBank("Sample Bank", "SMPL0001184", Account);
         Assert.NotNull(auditor.FirmId);
 
-        auditor.Update(Profile(AuditorType.Internal, auditor.FirmId), new AuditorFee(FeeBasis.PerAudit, 6000, Today, Today.AddDays(90)));
+        auditor.Update(Profile(EmploymentType.FullTime, auditor.FirmId), new AuditorFee(FeeBasis.PerAudit, 6000, Today, Today.AddDays(90)));
 
         Assert.Equal(AuditorStatus.Active, auditor.Status);
         Assert.Null(auditor.FirmId);
+        Assert.Null(auditor.ContractFrom);
+        Assert.Equal(AuditorType.Internal, auditor.Type);
         Assert.Null(auditor.ProtectedPan);
         Assert.False(auditor.HasBank);
         Assert.Null(auditor.RateValidFrom);
@@ -79,21 +81,21 @@ public class AuditorRulesTests
     [Fact]
     public void An_ended_engagement_stays_ended()
     {
-        var auditor = New(AuditorType.Internal);
+        var auditor = New(EmploymentType.FullTime);
 
         Assert.True(auditor.End(" Left the company ", Today));
         Assert.False(auditor.End("Again", Today));
         Assert.Equal(AuditorStatus.Ended, auditor.Status);
         Assert.Equal("Left the company", auditor.EndReason);
 
-        auditor.Update(Profile(AuditorType.Internal, null), new AuditorFee(FeeBasis.PerDay, 6000, null, null));
+        auditor.Update(Profile(EmploymentType.FullTime, null), new AuditorFee(FeeBasis.PerDay, 6000, null, null));
         Assert.Equal(AuditorStatus.Ended, auditor.Status);
     }
 
     [Fact]
     public void A_qualification_covers_a_period_and_warns_before_it_ends()
     {
-        var auditor = New(AuditorType.Internal);
+        var auditor = New(EmploymentType.FullTime);
 
         Assert.Null(auditor.AddQualification(new QualificationDetails("SMETA", "RSCA-1", Today, Today), null, Now));
         var qualification = auditor.AddQualification(
@@ -119,7 +121,7 @@ public class AuditorRulesTests
     [Fact]
     public void An_unchanged_conflict_keeps_the_day_it_was_declared()
     {
-        var auditor = New(AuditorType.Internal);
+        var auditor = New(EmploymentType.FullTime);
         var (tannery, mill) = (Guid.NewGuid(), Guid.NewGuid());
         auditor.SetConflicts([(tannery, "Worked here until 2024")], Today, Now);
 
@@ -137,7 +139,7 @@ public class AuditorRulesTests
     [Fact]
     public void Leave_blocks_the_days_it_covers()
     {
-        var auditor = New(AuditorType.Internal);
+        var auditor = New(EmploymentType.FullTime);
 
         Assert.Null(auditor.AddAvailability(AvailabilityKind.Leave, "Annual leave", Today.AddDays(3), Today.AddDays(2), Now));
         var leave = auditor.AddAvailability(AvailabilityKind.Leave, "Annual leave", Today.AddDays(2), Today.AddDays(4), Now)!;
@@ -172,8 +174,9 @@ public class AuditorRulesTests
     {
         var validator = new AuditorRequestValidator();
         var good = new AuditorRequest(
-            "Anitha Joseph", "External", null, "Erode", "+91 98840 31507", "anitha@auditors.example", ["English", "Tamil"], ["South India"],
+            "Anitha Joseph", "Freelancer", null, null, null, "Erode", "+91 98840 31507", "anitha@auditors.example", ["English", "Tamil"], ["South India"],
             [new QualificationLine(null, "SMETA", "RSCA-1", Today, Today.AddDays(365), null)],
+            [new CvLine(null, "Education", "B.Tech Textile Technology", "Sample University", "Diploma", "72%", 2015, null, null, null, null, null)],
             "PerDay", 9000, null, null, "AABCN4821K", false, false, false, "Sample Bank", "SMPL0001184", "50100223318", []);
         Assert.True(validator.Validate(good).IsValid);
 
@@ -183,24 +186,73 @@ public class AuditorRulesTests
             Qualifications = [new QualificationLine(null, "", "", Today, Today, null)],
             FeeBasis = "Hourly", Rate = 0, Pan = "123", Ifsc = "BAD", AccountNumber = "12ab", BankName = "",
             Conflicts = [new ConflictLine(Guid.Empty, "")],
+            Cv =
+            [
+                new CvLine(null, "Education", "", "Sample University", "Nursery", null, 1900, null, null, null, null, null),
+                new CvLine(null, "Experience", "EHS officer", "", null, null, null, Today, Today.AddDays(-1), null, null, null),
+                new CvLine(null, "Training", "Worker interviews", "Blue Planet", null, null, null, null, null, -1, null, null),
+            ],
         });
         string[] expected =
         [
             "FullName", "BaseCity", "Phone", "Email", "Languages", "Regions", "Qualifications[0].SchemeCode",
             "Qualifications[0].RegistrationNumber", "Qualifications[0].ValidTo", "FeeBasis", "Rate", "Pan", "Ifsc", "AccountNumber",
             "Conflicts[0].CompanyId", "Conflicts[0].Reason",
+            "Cv[0].Title", "Cv[0].Level", "Cv[0].Year", "Cv[1].Organisation", "Cv[1].To", "Cv[2].From", "Cv[2].Hours",
         ];
         Assert.Equal(expected.Order(), bad.ByField().Keys.Order());
 
         // An employee needs no fee basis, PAN or bank. The masked phone of an unchanged record passes.
-        var employee = good with { Type = "Internal", FeeBasis = null, Pan = null, BankName = null, Ifsc = null, AccountNumber = null, Phone = "+91 98XXXXXX07" };
+        var employee = good with { Employment = "FullTime", FeeBasis = null, Pan = null, BankName = null, Ifsc = null, AccountNumber = null, Phone = "+91 98XXXXXX07" };
         Assert.True(validator.Validate(employee).IsValid);
         Assert.Contains("Qualifications", validator.Validate(employee with { Qualifications = [] }).ByField().Keys);
+
+        // At least one education entry, and a contract needs its period.
+        Assert.Contains("Education", validator.Validate(employee with { Cv = [] }).ByField().Keys);
+        var contract = validator.Validate(good with { Employment = "Contract", ContractFrom = Today, ContractTo = Today.AddDays(-1) });
+        Assert.Equal(["ContractTo"], contract.ByField().Keys);
+        Assert.Equal(["ContractFrom", "ContractTo"], validator.Validate(good with { Employment = "Contract" }).ByField().Keys.Order());
     }
 
-    private static Auditor New(AuditorType type, Guid? firmId = null, FeeBasis basis = FeeBasis.PerDay) =>
+    [Fact]
+    public void A_cv_entry_keeps_only_what_its_kind_uses()
+    {
+        var auditor = New(EmploymentType.FullTime);
+        var details = new CvDetails(CvKind.Training, " Worker interviews ", "Blue Planet", "Diploma", "72%", 2015, Today.AddDays(-30), Today, 8, "Notes");
+
+        var training = auditor.AddCv(details, new StoredDocument(Guid.NewGuid(), "training.pdf"), Now)!;
+        Assert.Equal("Worker interviews", training.Title);
+        Assert.Equal((null, null, null, null, null), (training.Level, training.Reference, training.Year, training.To, training.Notes));
+        Assert.Equal((Today.AddDays(-30), 8m, "training.pdf"), (training.From!.Value, training.Hours!.Value, training.FileName));
+
+        var education = auditor.AddCv(details with { Kind = CvKind.Education }, null, Now)!;
+        Assert.Equal(("Diploma", "72%", 2015), (education.Level, education.Reference, education.Year!.Value));
+        Assert.Null(education.From);
+
+        Assert.Null(auditor.AddCv(details with { Kind = CvKind.Experience, To = Today.AddDays(-60) }, null, Now));
+        Assert.True(training.Update(details with { Title = "Interview techniques" }, null));
+        Assert.Equal("training.pdf", training.FileName);
+        Assert.Same(training, auditor.RemoveCv(training.Id));
+        Assert.Single(auditor.Cv);
+    }
+
+    [Fact]
+    public void The_code_of_conduct_is_accepted_one_version_at_a_time()
+    {
+        var auditor = New(EmploymentType.Freelancer);
+        Assert.False(auditor.HasAccepted("1.0"));
+
+        auditor.AcceptConduct("1.0", Now);
+        Assert.True(auditor.HasAccepted("1.0"));
+        Assert.False(auditor.HasAccepted("1.1"));
+
+        var next = CodeOfConduct.Publish(" 1.1 ", [new ConductSection(" Independence ", " Declare any tie. ")], Operations, Today, Now);
+        Assert.Equal(("1.1", "Independence", "Declare any tie."), (next.Version, next.Sections[0].Heading, next.Sections[0].Text));
+    }
+
+    private static Auditor New(EmploymentType type, Guid? firmId = null, FeeBasis basis = FeeBasis.PerDay) =>
         Auditor.Create(Profile(type, firmId), new AuditorFee(basis, 9000, null, null), Operations, Today, Now);
 
-    private static AuditorProfile Profile(AuditorType type, Guid? firmId) => new(
-        " Priya Raman ", type, firmId, "Erode", 11.341, 77.7172, "+91 98840 31507", "Priya@BluePlanet.example", ["English", " Tamil", "English"], ["South India"]);
+    private static AuditorProfile Profile(EmploymentType type, Guid? firmId) => new(
+        " Priya Raman ", type, firmId, Today, Today.AddDays(365), "Erode", 11.341, 77.7172, "+91 98840 31507", "Priya@BluePlanet.example", ["English", " Tamil", "English"], ["South India"]);
 }

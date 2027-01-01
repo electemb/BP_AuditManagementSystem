@@ -202,7 +202,6 @@ public class ResearchTests(CrmApiFactory factory)
         Assert.False(held.CanEdit);
         var check = await operations.PutAsync(CheckUrl(file, "LitigationSearch"), Check("Register", Today, "None", "Nothing found"));
         Assert.Equal("research.on_hold", await check.ReadProblemCodeAsync(HttpStatusCode.Conflict));
-        Assert.Equal("enrollments.in_use", await (await sales.DeleteAsync($"{Api}/enrollments/{enrollment.Summary.Id}")).ReadProblemCodeAsync(HttpStatusCode.Conflict));
     }
 
     private static string StartUrl(EnrollmentResponse enrollment) => $"{Api}/enrollments/{enrollment.Summary.Id}/research";

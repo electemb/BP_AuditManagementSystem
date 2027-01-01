@@ -38,7 +38,7 @@ public sealed class RateCardService(
 
         profile.Update(
             new BusinessDetails(
-                request.TradingName, request.LegalName, request.Gstin, request.Pan, request.State, request.Phone, request.Email,
+                request.AppName, request.TradingName, request.LegalName, request.Gstin, request.Pan, request.State, request.Phone, request.Email,
                 request.Address, request.AdvancePercent, request.DiscountLimitPercent, request.GstRatePercent, request.SacCode,
                 request.LutNumber),
             access.UserId, access.Now);
@@ -107,23 +107,8 @@ public sealed class RateCardService(
         return ToResponse(copy, names);
     }
 
-    public async Task<Result> DeleteAsync(Guid id, CancellationToken cancellationToken)
-    {
-        var card = await commercial.FindRateCardAsync(id, cancellationToken);
-        if (card is null)
-        {
-            return ClientsErrors.RateCardNotFound;
-        }
-
-        var names = await SchemeNamesAsync(cancellationToken);
-        commercial.Remove(card);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        await WriteAsync("Delete", card, names, "Rate card deleted.", cancellationToken);
-        return Result.Success();
-    }
-
-    private static BusinessProfileResponse ToResponse(BusinessProfile profile) => new(
-        profile.TradingName, profile.LegalName, profile.Gstin, profile.Pan, profile.State, profile.Phone, profile.Email,
+    internal static BusinessProfileResponse ToResponse(BusinessProfile profile) => new(
+        profile.AppName, profile.LogoFileName, profile.TradingName, profile.LegalName, profile.Gstin, profile.Pan, profile.State, profile.Phone, profile.Email,
         profile.Address, profile.AdvancePercent, profile.DiscountLimitPercent, profile.GstRatePercent, profile.SacCode,
         profile.LutNumber, profile.UpdatedAt, ClientLists.IndianStates);
 

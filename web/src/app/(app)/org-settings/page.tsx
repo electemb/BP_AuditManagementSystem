@@ -6,6 +6,8 @@ import { PERMISSIONS, can, getProfile } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format";
 import type { BankAccount, BusinessProfile } from "@/lib/client-types";
 import type { Role, SecurityPolicy } from "@/lib/types";
+import type { AllocationSettings } from "@/lib/scheduling-types";
+import { AllocationSettingsPanel } from "./allocation-settings";
 import { BankAccounts } from "./bank-accounts";
 import { BusinessDetails } from "./business-details";
 import { updateSecurityPolicy } from "./actions";
@@ -19,10 +21,11 @@ async function OrganisationSettingsContent() {
     return <NoAccess />;
   }
 
-  const [policy, business, accounts, roles] = await Promise.all([
+  const [policy, business, accounts, allocation, roles] = await Promise.all([
     authedApi<SecurityPolicy>("/admin/security-policy"),
     authedApi<BusinessProfile>("/business-profile"),
     authedApi<BankAccount[]>("/bank-accounts"),
+    authedApi<AllocationSettings>("/allocation-settings"),
     can(profile, PERMISSIONS.readRoles) ? authedApi<Role[]>("/admin/roles") : null,
   ]);
   if (!policy.ok) {
@@ -61,6 +64,9 @@ async function OrganisationSettingsContent() {
         </div>
         <div className="c12">
           {accounts.ok ? <BankAccounts accounts={accounts.data} canEdit={canEdit} /> : <Note kind="bad">{accounts.problem.detail}</Note>}
+        </div>
+        <div className="c12">
+          {allocation.ok ? <AllocationSettingsPanel settings={allocation.data} /> : <Note kind="bad">{allocation.problem.detail}</Note>}
         </div>
       </div>
     </>

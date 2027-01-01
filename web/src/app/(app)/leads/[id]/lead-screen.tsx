@@ -49,11 +49,6 @@ export function LeadScreen({ lead, options, rights }: { lead: Lead; options: Cli
                 Convert to enrollment
               </LinkButton>
             ) : null}
-            {rights.remove ? (
-              <Button kind="d" icon="trash-2" onClick={() => setDialog({ kind: "delete", lead })}>
-                Delete
-              </Button>
-            ) : null}
           </>
         }
       />
@@ -128,7 +123,7 @@ export function LeadScreen({ lead, options, rights }: { lead: Lead; options: Cli
           </Panel>
         </div>
       </div>
-      <LeadDialogs dialog={dialog} options={options} userId={rights.userId} onClose={closeDialog} afterDelete="/leads" />
+      <LeadDialogs dialog={dialog} options={options} userId={rights.userId} onClose={closeDialog} />
     </>
   );
 }

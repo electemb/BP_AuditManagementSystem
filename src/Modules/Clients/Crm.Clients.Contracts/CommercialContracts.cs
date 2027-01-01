@@ -3,7 +3,9 @@ namespace Crm.Clients.Contracts;
 // ---------- Business details and rate cards ----------
 
 /// <summary>The organisation's details printed on documents, and the commercial rules applied to quotations.</summary>
+/// <param name="AppName">What the application is called in the menu, on the sign-in page and in the browser tab.</param>
 public sealed record BusinessProfileRequest(
+    string AppName,
     string TradingName,
     string LegalName,
     string Gstin,
@@ -19,7 +21,10 @@ public sealed record BusinessProfileRequest(
     string LutNumber);
 
 /// <param name="UpdatedAt">Empty until an Admin has saved the details once.</param>
+/// <param name="LogoFileName">Null while the built-in logo is in use.</param>
 public sealed record BusinessProfileResponse(
+    string AppName,
+    string? LogoFileName,
     string TradingName,
     string LegalName,
     string Gstin,
@@ -35,6 +40,10 @@ public sealed record BusinessProfileResponse(
     string LutNumber,
     DateTimeOffset? UpdatedAt,
     IReadOnlyList<string> States);
+
+/// <summary>What anyone may know before signing in: the name and logo the application goes by.</summary>
+/// <param name="LogoId">Changes when the logo does, so a browser fetches the new one. Null while the built-in logo is in use.</param>
+public sealed record BrandingResponse(string AppName, string OrganisationName, Guid? LogoId);
 
 public sealed record SizeBandRequest(int WorkersUpTo, int ManDays);
 

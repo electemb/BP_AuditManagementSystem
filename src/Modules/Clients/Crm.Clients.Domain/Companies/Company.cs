@@ -130,12 +130,6 @@ public sealed class Company
         UpdatedAt = now;
     }
 
-    public void MarkInactive(DateTimeOffset now)
-    {
-        Status = CompanyStatus.Inactive;
-        UpdatedAt = now;
-    }
-
     public Contact AddContact(ContactDetails details, Guid recordedBy, DateTimeOffset now)
     {
         var contact = new Contact(Id, details, recordedBy, now);

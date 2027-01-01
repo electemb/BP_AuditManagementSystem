@@ -199,7 +199,7 @@ public sealed class QuotationService(
             return ClientsErrors.QuotationNotFound;
         }
 
-        if (!await CanAsync(Permissions.Quotation.Delete, quotation, cancellationToken))
+        if (!await CanAsync(Permissions.Quotation.Update, quotation, cancellationToken))
         {
             return ClientsErrors.QuotationNotYours;
         }
@@ -437,7 +437,7 @@ public sealed class QuotationService(
             [.. company.Contacts.OrderBy(c => c.FullName).Select(c => new QuotationContact(c.Id, c.FullName, c.Role, !string.IsNullOrWhiteSpace(c.Email)))],
             new QuotationRights(
                 Edit: draft && mayChange,
-                Delete: draft && await CanAsync(Permissions.Quotation.Delete, quotation, cancellationToken),
+                Delete: draft && await CanAsync(Permissions.Quotation.Update, quotation, cancellationToken),
                 Send: draft && mayChange,
                 ApproveDiscount: needsApproval && quotation.Status is not (QuotationStatus.Accepted or QuotationStatus.Rejected)
                     && await access.ScopeAsync(Permissions.Quotation.ApproveDiscount, cancellationToken) is not null,

@@ -23,10 +23,3 @@ export async function saveFacility(id: string | null, input: FacilityInput): Pro
   refresh(result.data);
   return { ok: true, message: id ? "Facility saved" : "Facility added", data: result.data.id };
 }
-
-export async function deleteFacility(id: string): Promise<SaveResult> {
-  const result = await authedApi<void>(`/facilities/${encodeURIComponent(id)}`, { method: "DELETE" });
-  if (!result.ok) return toSaveFailure(result.problem);
-  refresh();
-  return { ok: true, message: "Facility deleted", data: undefined };
-}

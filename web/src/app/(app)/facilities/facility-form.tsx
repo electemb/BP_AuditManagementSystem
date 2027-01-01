@@ -1,31 +1,26 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { Check, FormOverlay, MultiSelect, Section, SelectInput, TextArea, TextInput, narrowForm, useFormModel, type FormModel } from "@/components/fields";
-import { ConfirmBox, useToast } from "@/components/overlay";
+import { useToast } from "@/components/overlay";
 import { Button, Icon, Note } from "@/components/ui";
 import type { ClientOptions, Facility, Scheme } from "@/lib/client-types";
-import { deleteFacility, saveFacility } from "./actions";
+import { saveFacility } from "./actions";
 import { blankFacility, checkFacility, type FacilityFields, type FacilityInput } from "./facility-model";
 
 export type FacilityDialog =
   | { kind: "add"; companyId?: string }
-  | { kind: "edit"; facility: Facility }
-  | { kind: "delete"; facility: Facility };
+  | { kind: "edit"; facility: Facility };
 
 export function FacilityDialogs({
   dialog,
   options,
   onClose,
-  afterDelete,
 }: {
   dialog: FacilityDialog | null;
   options: ClientOptions;
   onClose: () => void;
-  afterDelete?: string;
 }) {
   const toast = useToast();
-  const router = useRouter();
   const saved = (message: string) => {
     onClose();
     toast(message);
@@ -36,21 +31,6 @@ export function FacilityDialogs({
       return <FacilityForm companyId={dialog.companyId} options={options} onClose={onClose} onSaved={saved} />;
     case "edit":
       return <FacilityForm facility={dialog.facility} options={options} onClose={onClose} onSaved={saved} />;
-    case "delete":
-      return (
-        <ConfirmBox
-          title={`Delete ${dialog.facility.name}?`}
-          description="The facility, its portal IDs and its dates to avoid will be removed. This cannot be undone."
-          confirmLabel="Delete facility"
-          danger
-          onClose={onClose}
-          onConfirm={async () => {
-            const result = await deleteFacility(dialog.facility.id);
-            toast(result.ok ? result.message : result.error, !result.ok);
-            if (result.ok && afterDelete) router.push(afterDelete);
-          }}
-        />
-      );
     default:
       return null;
   }

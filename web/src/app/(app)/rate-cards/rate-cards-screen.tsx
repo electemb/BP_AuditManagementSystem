@@ -4,11 +4,11 @@ import { useState } from "react";
 import { Cell, Due } from "@/components/data";
 import { FormOverlay, Lines, Section, SelectInput, TextInput, useFormModel, type LineColumn } from "@/components/fields";
 import { Grid, type GridColumn } from "@/components/grid";
-import { ConfirmBox, useToast } from "@/components/overlay";
+import { useToast } from "@/components/overlay";
 import { Button, PageHead } from "@/components/ui";
 import type { RateCard } from "@/lib/client-types";
 import { moneyIn } from "@/lib/format";
-import { copyRateCard, deleteRateCard, saveRateCard } from "./actions";
+import { copyRateCard, saveRateCard } from "./actions";
 import { bandLabel, checkRate, rateValues, type BandRow, type RateValues } from "./rate-model";
 
 type SchemeChoice = { value: string; label: string };
@@ -41,7 +41,6 @@ const COLUMNS: GridColumn<RateCard>[] = [
 export function RateCardsScreen({ cards, schemes, canEdit, today }: { cards: RateCard[]; schemes: SchemeChoice[]; canEdit: boolean; today: string }) {
   const toast = useToast();
   const [editing, setEditing] = useState<RateCard | "new" | null>(null);
-  const [deleting, setDeleting] = useState<RateCard | null>(null);
 
   async function copy(card: RateCard) {
     const result = await copyRateCard(card.id);
@@ -74,7 +73,6 @@ export function RateCardsScreen({ cards, schemes, canEdit, today }: { cards: Rat
             ? (row) => [
                 { label: "Edit", icon: "pencil", onSelect: () => setEditing(row) },
                 { label: "Copy as new", icon: "copy-plus", onSelect: () => void copy(row) },
-                { label: "Delete rate card", icon: "trash-2", danger: true, onSelect: () => setDeleting(row) },
               ]
             : undefined
         }
@@ -89,19 +87,6 @@ export function RateCardsScreen({ cards, schemes, canEdit, today }: { cards: Rat
           onSaved={(message) => {
             setEditing(null);
             toast(message);
-          }}
-        />
-      ) : null}
-      {deleting ? (
-        <ConfirmBox
-          title="Delete this rate card?"
-          description={`${deleting.schemeName}, ${deleting.region}. Quotations already made keep their prices. New quotations for this scheme and region will not be filled in.`}
-          confirmLabel="Delete rate card"
-          danger
-          onClose={() => setDeleting(null)}
-          onConfirm={async () => {
-            const result = await deleteRateCard(deleting.id);
-            toast(result.ok ? result.message : result.error, !result.ok);
           }}
         />
       ) : null}

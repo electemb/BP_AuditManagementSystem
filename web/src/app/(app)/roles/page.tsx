@@ -7,9 +7,9 @@ import { Suspense } from "react";
 
 export const metadata: Metadata = { title: "Roles and permissions" };
 
-type Op = "C" | "R" | "U" | "D" | "A";
-const OPS: Op[] = ["C", "R", "U", "D", "A"];
-const OP_NAMES: Record<Op, string> = { C: "Create", R: "Read", U: "Update", D: "Delete", A: "Approve" };
+type Op = "C" | "R" | "U" | "A";
+const OPS: Op[] = ["C", "R", "U", "A"];
+const OP_NAMES: Record<Op, string> = { C: "Create", R: "Read", U: "Update", A: "Approve" };
 
 /** The areas of the matrix, and which permissions stand behind each letter. */
 const AREAS: { name: string; note?: string; ops: Partial<Record<Op, string[]>> }[] = [
@@ -50,14 +50,13 @@ const AREAS: { name: string; note?: string; ops: Partial<Record<Op, string[]>> }
       R: ["admin.users.read", "admin.roles.read", "admin.settings.read", "schemes.read"],
       C: ["admin.users.manage"],
       U: ["admin.users.manage", "admin.roles.manage", "admin.settings.manage", "schemes.manage"],
-      D: ["admin.users.manage"],
     },
   },
   { name: "Audit log", note: "Secret dates are redacted.", ops: { R: ["audit_log.read"] } },
 ];
 
 function crud(prefix: string): Partial<Record<Op, string[]>> {
-  return { C: [`${prefix}.create`], R: [`${prefix}.read`], U: [`${prefix}.update`], D: [`${prefix}.delete`] };
+  return { C: [`${prefix}.create`], R: [`${prefix}.read`], U: [`${prefix}.update`] };
 }
 
 const FIXED_RULES = [

@@ -8,7 +8,10 @@ public static class DependencyInjection
     public static IServiceCollection AddAuditorsApplication(this IServiceCollection services)
     {
         services.AddScoped<AuditorAccess>();
+        services.AddScoped<AuditorReader>();
         services.AddScoped<AuditorService>();
+        services.AddScoped<AuditorCvService>();
+        services.AddScoped<ConductService>();
         services.AddScoped<AuditFirmService>();
         services.AddScoped<Contracts.IAuditorRoster, AuditorRoster>();
 

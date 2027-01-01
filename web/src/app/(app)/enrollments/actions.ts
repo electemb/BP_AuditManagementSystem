@@ -28,18 +28,6 @@ export async function createEnrollment(data: FormData): Promise<SaveResult<strin
   return { ok: true, message: `${result.data.summary.number} submitted`, data: result.data.summary.id };
 }
 
-export type EnrollmentEdit = { facilityId: string; schemeCode: string; payingCompanyId: string; ownerId: string; source: string; scopeNotes: string };
-
-export async function updateEnrollment(id: string, input: EnrollmentEdit): Promise<SaveResult> {
-  const result = await authedApi<Enrollment>(`/enrollments/${encodeURIComponent(id)}`, {
-    method: "PUT",
-    body: { ...input, ownerId: input.ownerId || null, scopeNotes: input.scopeNotes.trim() || null },
-  });
-  if (!result.ok) return toSaveFailure(result.problem);
-  refresh(result.data);
-  return { ok: true, message: "Enrollment saved", data: undefined };
-}
-
 async function move(id: string, step: "submit" | "hold" | "resume", done: (number: string) => string, reason?: string): Promise<SaveResult> {
   const result = await authedApi<Enrollment>(`/enrollments/${encodeURIComponent(id)}/${step}`, {
     method: "POST",
@@ -60,13 +48,6 @@ export async function holdEnrollment(id: string, reason: string): Promise<SaveRe
 
 export async function resumeEnrollment(id: string): Promise<SaveResult> {
   return move(id, "resume", (number) => `${number} resumed`);
-}
-
-export async function deleteEnrollment(id: string): Promise<SaveResult> {
-  const result = await authedApi<void>(`/enrollments/${encodeURIComponent(id)}`, { method: "DELETE" });
-  if (!result.ok) return toSaveFailure(result.problem);
-  refresh();
-  return { ok: true, message: "Enrollment deleted", data: undefined };
 }
 
 export type LinkInput = { contactName: string; email: string; schemeCode: string; expiresInDays: string };

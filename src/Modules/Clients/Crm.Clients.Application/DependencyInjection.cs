@@ -28,6 +28,7 @@ public static class DependencyInjection
         services.AddScoped<EnrollmentLinkService>();
         services.AddScoped<ResearchService>();
         services.AddScoped<RateCardService>();
+        services.AddScoped<BrandingService>();
         services.AddScoped<QuotationService>();
         services.AddScoped<AgreementService>();
         services.AddScoped<ProformaIssuer>();

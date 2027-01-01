@@ -38,14 +38,26 @@ public class QuotationsTests(CrmApiFactory factory)
         Assert.Equal("Tamil Nadu", profile.State);
         Assert.Equal(10m, profile.DiscountLimitPercent);
         var details = new BusinessProfileRequest(
+            "Audit CRM",
             "Blue Planet Assurance", "Blue Planet Assurance Private Limited", "33aakck7310m1z4", "aakck7310m", "Tamil Nadu", "+91 422 555 0142",
             "accounts@blueplanet.example", "118 Avinashi Road, Coimbatore 641004", 100, 10, 18, "998349", "AD330426001184X");
         await EnrollmentsTests.AssertFieldAsync(
-            await admin.PutAsJsonAsync($"{Api}/business-profile", details with { Gstin = "33", Pan = "x", State = "Atlantis", AdvancePercent = 101 }),
-            "Gstin", "Pan", "State", "AdvancePercent");
+            await admin.PutAsJsonAsync($"{Api}/business-profile", details with { AppName = " ", Gstin = "33", Pan = "x", State = "Atlantis", AdvancePercent = 101 }),
+            "AppName", "Gstin", "Pan", "State", "AdvancePercent");
         var saved = await (await admin.PutAsJsonAsync($"{Api}/business-profile", details)).ReadAsync<BusinessProfileResponse>();
         Assert.Equal("33AAKCK7310M1Z4", saved.Gstin);
         Assert.NotNull(saved.UpdatedAt);
+
+        // The name and logo are shown on the sign-in page, so anyone may read them. Only an Admin changes them.
+        var logo = $"{Api}/business-profile/logo";
+        var anyone = factory.CreateClient();
+        Assert.Equal("Audit CRM", (await (await anyone.GetAsync($"{Api}/public/branding")).ReadAsync<BrandingResponse>()).AppName);
+        Assert.Equal(HttpStatusCode.Forbidden, (await sales.PostAsync(logo, EnrollmentsTests.Form(new { }, ("file", "logo.png")))).StatusCode);
+        await EnrollmentsTests.AssertFieldAsync(await admin.PostAsync(logo, EnrollmentsTests.Form(new { }, ("file", "logo.pdf"))), "file");
+        var withLogo = await (await admin.PostAsync(logo, EnrollmentsTests.Form(new { }, ("file", "logo.png")))).ReadAsync<BusinessProfileResponse>();
+        Assert.Equal("logo.png", withLogo.LogoFileName);
+        Assert.NotNull((await (await anyone.GetAsync($"{Api}/public/branding")).ReadAsync<BrandingResponse>()).LogoId);
+        Assert.Equal("image/png", (await anyone.GetAsync($"{Api}/public/branding/logo")).Content.Headers.ContentType?.MediaType);
 
         await EnrollmentsTests.AssertFieldAsync(
             await admin.PostAsJsonAsync(RateCards, Card() with { SchemeCode = "NOPE" }), "SchemeCode");
@@ -64,9 +76,7 @@ public class QuotationsTests(CrmApiFactory factory)
         var copy = await (await admin.PostAsync($"{RateCards}/{created.Id}/copy", null)).ReadAsync<RateCardResponse>();
         Assert.NotEqual(created.Id, copy.Id);
         Assert.Equal(450m, copy.DayRate);
-        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"{RateCards}/{copy.Id}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"{RateCards}/{created.Id}")).StatusCode);
-        Assert.Equal("rate_cards.not_found", await (await admin.DeleteAsync($"{RateCards}/{created.Id}")).ReadProblemCodeAsync(HttpStatusCode.NotFound));
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await admin.DeleteAsync($"{RateCards}/{copy.Id}")).StatusCode);
     }
 
     [Fact]

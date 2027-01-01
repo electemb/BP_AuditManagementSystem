@@ -1,0 +1,36 @@
+using Crm.SharedKernel.Results;
+
+namespace Crm.Scheduling.Application;
+
+internal static class SchedulingErrors
+{
+    public static readonly Error AuditNotFound = Error.NotFound("audits.not_found", "This audit no longer exists.");
+
+    public static readonly Error OfferNotFound = Error.NotFound("offers.not_found", "This offer no longer exists.");
+
+    public static readonly Error AuditorNotFound = Error.NotFound("offers.auditor_not_found", "This auditor no longer exists.");
+
+    public static readonly Error NotAllowed = Error.Forbidden("scheduling.not_allowed", "You do not have permission to do this.");
+
+    public static readonly Error SecretDate = Error.Forbidden(
+        "scheduling.secret_date", "Only Operations can set or change the date of a semi-announced or unannounced audit.");
+
+    public static readonly Error NotWaiting = Error.Conflict("audits.not_waiting", "This audit already has an auditor, or is no longer open.");
+
+    public static readonly Error OfferWaiting = Error.Conflict(
+        "audits.offer_waiting", "An offer is waiting for a reply. Withdraw it before you change the dates or choose someone else.");
+
+    public static readonly Error NoDates = Error.Conflict("audits.no_dates", "Set the audit dates first.");
+
+    public static readonly Error NotEligible = Error.Conflict("offers.not_eligible", "This auditor is no longer eligible. Choose another.");
+
+    public static readonly Error NoLongerPasses = Error.Conflict(
+        "offers.no_longer_passes", "This auditor no longer passes the checks. Withdraw the offer and choose another.");
+
+    public static readonly Error OfferClosed = Error.Conflict("offers.closed", "This offer has already been answered, withdrawn or has expired.");
+
+    public static readonly Error NotAssigned = Error.Conflict("offers.not_assigned", "This auditor is no longer on the audit.");
+
+    public static Error Field(string code, string field, string message) =>
+        Error.Validation(code, message, new Dictionary<string, string[]> { [field] = [message] });
+}

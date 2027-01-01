@@ -12,7 +12,6 @@ namespace Crm.Clients.Application.Facilities;
 public sealed class FacilityService(
     IFacilityRepository facilities,
     ICompanyRepository companies,
-    IEnrollmentRepository enrollments,
     IClientsUnitOfWork unitOfWork,
     ClientAccess access,
     ISchemeDirectory schemes,
@@ -67,26 +66,6 @@ public sealed class FacilityService(
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await audit.WriteAsync(new AuditRecord("Update", EntityType, facility.Name, facility.Id), cancellationToken);
         return await ToResponseAsync(facility, cancellationToken);
-    }
-
-    public async Task<Result> DeleteAsync(Guid id, CancellationToken cancellationToken)
-    {
-        var facility = await facilities.FindAsync(id, cancellationToken);
-        if (facility is null)
-        {
-            return ClientsErrors.FacilityNotFound;
-        }
-
-        var linked = await enrollments.CountForFacilityAsync(id, cancellationToken);
-        if (linked > 0)
-        {
-            return ClientsErrors.FacilityInUse(facility.Name, linked);
-        }
-
-        facilities.Remove(facility);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        await audit.WriteAsync(new AuditRecord("Delete", EntityType, facility.Name, facility.Id), cancellationToken);
-        return Result.Success();
     }
 
     internal static FacilityResponse ToResponse(Facility facility, string companyName) => new(

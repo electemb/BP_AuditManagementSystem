@@ -625,6 +625,14 @@ namespace Crm.Clients.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("advance_percent");
 
+                    b.Property<string>("AppName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasDefaultValue("Audit CRM")
+                        .HasColumnName("app_name");
+
                     b.Property<decimal>("DiscountLimitPercent")
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)")
@@ -652,6 +660,15 @@ namespace Crm.Clients.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("legal_name");
+
+                    b.Property<Guid?>("LogoFileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("logo_file_id");
+
+                    b.Property<string>("LogoFileName")
+                        .HasMaxLength(260)
+                        .HasColumnType("character varying(260)")
+                        .HasColumnName("logo_file_name");
 
                     b.Property<string>("LutNumber")
                         .IsRequired()

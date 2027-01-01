@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Crm.Auditors.Application;
 using Crm.Auditors.Contracts;
@@ -29,7 +30,9 @@ public static class AuditorsEndpoints
     public static IEndpointRouteBuilder MapAuditorsEndpoints(this IEndpointRouteBuilder api)
     {
         MapAuditors(api.MapGroup("/auditors").WithTags("Auditors"));
+        MapCv(api.MapGroup("/auditors/{id:guid}").WithTags("Auditors"));
         MapFirms(api.MapGroup("/audit-firms").WithTags("Audit firms"));
+        MapConduct(api.MapGroup("/code-of-conduct").WithTags("Code of conduct"));
         return api;
     }
 
@@ -107,6 +110,69 @@ public static class AuditorsEndpoints
             .WithSummary("Download the identity document. The reason is written to the audit log.");
     }
 
+    private static void MapCv(RouteGroupBuilder auditor)
+    {
+        auditor.MapPost("/cv", (Guid id, HttpRequest http, IOptions<JsonOptions> json, AuditorCvService service, CancellationToken ct) =>
+                SaveCvAsync(id, null, http, json.Value, service, ct))
+            .RequirePermission(Permissions.AuditorPool.Update)
+            .WithSummary("Add a CV entry as multipart form data: a JSON part named payload, and file for the certificate.");
+
+        auditor.MapPut("/cv/{entryId:guid}",
+                (Guid id, Guid entryId, HttpRequest http, IOptions<JsonOptions> json, AuditorCvService service, CancellationToken ct) =>
+                    SaveCvAsync(id, entryId, http, json.Value, service, ct))
+            .RequirePermission(Permissions.AuditorPool.Update);
+
+        auditor.MapDelete("/cv/{entryId:guid}", async (Guid id, Guid entryId, AuditorCvService service, CancellationToken ct) =>
+                (await service.RemoveAsync(id, entryId, ct)).ToHttp())
+            .RequirePermission(Permissions.AuditorPool.Update);
+
+        auditor.MapGet("/cv/{entryId:guid}/file", async (Guid id, Guid entryId, AuditorCvService service, CancellationToken ct) =>
+                ToFile(await service.OpenFileAsync(id, entryId, ct)))
+            .RequirePermission(Permissions.AuditorPool.Read);
+
+        auditor.MapPost("/past-audits", async (Guid id, HttpRequest http, AuditorCvService service, CancellationToken ct) =>
+            {
+                if (!http.HasFormContentType)
+                {
+                    return Uploads.NotMultipart();
+                }
+
+                var form = await http.ReadFormAsync(ct);
+                var file = form.Files.GetFile("file");
+                await using var content = file?.OpenReadStream();
+                var request = new PastAuditRequest(
+                    form["client"], form["schemeCode"], Uploads.ReadDate(form["auditedOn"]),
+                    int.TryParse(form["manDays"], NumberStyles.None, CultureInfo.InvariantCulture, out var days) ? days : null, form["role"]);
+                return (await service.AddPastAuditAsync(id, request, file is null || content is null ? null : Uploads.ToUpload(file, content), ct)).ToHttp();
+            })
+            .RequirePermission(Permissions.AuditorPool.Update)
+            .WithSummary("Add an audit done before joining, as multipart form data: client, schemeCode, auditedOn, manDays, role, file.");
+
+        auditor.MapGet("/past-audits/{pastAuditId:guid}/file", async (Guid id, Guid pastAuditId, AuditorCvService service, CancellationToken ct) =>
+                ToFile(await service.OpenPastAuditProofAsync(id, pastAuditId, ct)))
+            .RequirePermission(Permissions.AuditorPool.Read);
+    }
+
+    private static void MapConduct(RouteGroupBuilder conduct)
+    {
+        // Auditors hold the pool permission for their own record, which is enough to read and accept the code.
+        conduct.MapGet("/", async (ConductService service, CancellationToken ct) => Results.Ok(await service.GetAsync(ct)))
+            .RequirePermission(Permissions.AuditorPool.Read);
+
+        conduct.MapPost("/", async (PublishConductRequest request, ConductService service, CancellationToken ct) =>
+                (await service.PublishAsync(request, ct)).ToHttp())
+            .Validate<PublishConductRequest>()
+            .RequirePermission(Permissions.Administration.ManageSettings);
+
+        conduct.MapPost("/remind", async (ConductService service, CancellationToken ct) => (await service.RemindAsync(ct)).ToHttp())
+            .RequirePermission(Permissions.AuditorPool.Update);
+
+        conduct.MapPost("/accept", async (AcceptConductRequest request, ConductService service, CancellationToken ct) =>
+                (await service.AcceptAsync(request, ct)).ToHttp())
+            .Validate<AcceptConductRequest>()
+            .RequirePermission(Permissions.AuditorPool.Read);
+    }
+
     private static void MapFirms(RouteGroupBuilder firms)
     {
         firms.MapGet("/", async (AuditFirmService service, CancellationToken ct) => (await service.ListAsync(ct)).ToHttp())
@@ -144,6 +210,38 @@ public static class AuditorsEndpoints
             id, qualificationId, line, file is null || content is null ? null : Uploads.ToUpload(file, content), ct)).ToHttp();
     }
 
+    private static async Task<IResult> SaveCvAsync(
+        Guid id, Guid? entryId, HttpRequest http, JsonOptions json, AuditorCvService service, CancellationToken ct)
+    {
+        if (!http.HasFormContentType)
+        {
+            return Uploads.NotMultipart();
+        }
+
+        var form = await http.ReadFormAsync(ct);
+        if (ReadPayload<CvLine>(form, json) is not { } line)
+        {
+            return Error.Validation("request.missing_body", "The details are missing or cannot be read.").ToProblem();
+        }
+
+        var file = form.Files.GetFile("file");
+        await using var content = file?.OpenReadStream();
+        return (await service.SaveAsync(id, entryId, line, file is null || content is null ? null : Uploads.ToUpload(file, content), ct)).ToHttp();
+    }
+
+    private static T? ReadPayload<T>(IFormCollection form, JsonOptions json)
+        where T : class
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<T>(form[PayloadPart].ToString(), json.SerializerOptions);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     private static async Task<IResult> SaveFirmAsync(Guid? id, HttpRequest http, AuditFirmService service, CancellationToken ct)
     {
         if (!http.HasFormContentType)
@@ -173,17 +271,7 @@ public static class AuditorsEndpoints
         }
 
         var form = await http.Request.ReadFormAsync(ct);
-        AuditorRequest? request;
-        try
-        {
-            request = JsonSerializer.Deserialize<AuditorRequest>(form[PayloadPart].ToString(), json.SerializerOptions);
-        }
-        catch (JsonException)
-        {
-            request = null;
-        }
-
-        if (request is null)
+        if (ReadPayload<AuditorRequest>(form, json) is not { } request)
         {
             return Error.Validation("request.missing_body", "The auditor details are missing or cannot be read.").ToProblem();
         }

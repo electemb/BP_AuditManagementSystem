@@ -12,10 +12,9 @@ internal sealed record PermissionGrant(string Permission, PermissionScope Scope)
 
 /// <summary>
 /// The starting permission matrix, taken from SRS section 2.4, and the roles that must use
-/// two-factor authentication, from NFR-SEC-02. Where the approved prototype gives a role more
-/// than the SRS does (an administrator may create, edit and delete leads and clients), the
-/// prototype is followed. It is applied only when a role is first
-/// created; after that the database is the source of truth.
+/// two-factor authentication, from NFR-SEC-02. Where the approved prototype and the SRS
+/// disagree, the prototype is followed. It is applied only when a role is first created;
+/// after that the database is the source of truth.
 /// </summary>
 internal static class SystemRoles
 {
@@ -23,8 +22,8 @@ internal static class SystemRoles
     [
         new(RoleNames.Admin, "Users, roles, schemes, settings and data-protection requests.", UserType.Employee, true,
             Grants(PermissionScope.All,
-                Leads.Read, Leads.Create, Leads.Update, Leads.Delete,
-                Enrollment.Read, Enrollment.Create, Enrollment.Update, Enrollment.Delete, Enrollment.ViewUnmasked,
+                Leads.Read,
+                Enrollment.Read, Enrollment.Update, Enrollment.ViewUnmasked,
                 Research.Read,
                 Quotation.Read, Quotation.ApproveDiscount,
                 Billing.Read, Billing.ReadMargin,
@@ -44,10 +43,10 @@ internal static class SystemRoles
         new(RoleNames.Sales, "Leads, enrollment, client communication, quotations and agreements.", UserType.Employee, false,
             [
                 .. Grants(PermissionScope.All,
-                    Leads.Read, Leads.Create, Leads.Update, Leads.Delete,
-                    Enrollment.Read, Enrollment.Create, Enrollment.Update, Enrollment.Delete,
+                    Leads.Read, Leads.Create, Leads.Update,
+                    Enrollment.Read, Enrollment.Create, Enrollment.Update,
                     Research.ReadResult,
-                    Quotation.Read, Quotation.Create, Quotation.Update, Quotation.Delete,
+                    Quotation.Read, Quotation.Create, Quotation.Update,
                     Billing.Read,
                     Scheduling.Read,
                     Portal.Read, Release.Read),

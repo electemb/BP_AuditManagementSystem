@@ -37,12 +37,17 @@ internal static class ApiClient
     public static async Task<(HttpClient Client, Guid UserId)> SignedInAsync(this CrmApiFactory factory, string role)
     {
         var user = await factory.CreateUserAsync(role);
-        var client = factory.CreateClient();
-        var login = await (await client.LoginAsync(user.Email!)).ReadAsync<AuthResponse>();
+        return (await factory.SignedInAsAsync(user.Email!), user.Id);
+    }
+
+    /// <summary>A client signed in as an account that has its password, setting up two-factor when the role asks for it.</summary>
+    public static async Task<HttpClient> SignedInAsAsync(this CrmApiFactory factory, string email)
+    {
+        var login = await (await factory.CreateClient().LoginAsync(email)).ReadAsync<AuthResponse>();
         var tokens = login.Status == AuthStatus.Authenticated
             ? login.Tokens!
-            : (await factory.CreateClient().EnrollAndSignInAsync(user.Email!)).Auth.Tokens!;
-        return (factory.CreateClient().WithBearer(tokens.AccessToken), user.Id);
+            : (await factory.CreateClient().EnrollAndSignInAsync(email)).Auth.Tokens!;
+        return factory.CreateClient().WithBearer(tokens.AccessToken);
     }
 
     /// <summary>Signs in an account whose role requires two-factor, setting up the authenticator on the way.</summary>

@@ -1,5 +1,6 @@
 using Crm.Identity.Application.Account;
 using Crm.Identity.Application.Administration;
+using Crm.Identity.Contracts.Directory;
 using Crm.Identity.Application.Authentication;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,6 +18,7 @@ public static class DependencyInjection
         services.AddScoped<PasswordService>();
         services.AddScoped<AccountService>();
         services.AddScoped<UserAdminService>();
+        services.AddScoped<IAuditorLogins, AuditorLogins>();
         services.AddScoped<SecurityAdminService>();
 
         services.AddValidatorsFromAssemblyContaining<IdentityModuleOptions>(includeInternalTypes: true);

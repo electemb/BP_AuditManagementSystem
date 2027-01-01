@@ -1,13 +1,18 @@
 import type { Metadata, Viewport } from "next";
 import { Toasts } from "@/components/overlay";
+import { getBranding } from "@/lib/branding";
 import "./globals.css";
 
-export const metadata: Metadata = {
-  title: { default: "Audit CRM", template: "%s | Audit CRM" },
-  description: "Blue Planet Assurance audit management.",
-  robots: { index: false, follow: false },
-  icons: { icon: "/mark.svg" },
-};
+/** The browser tab carries the application name the organisation chose. */
+export async function generateMetadata(): Promise<Metadata> {
+  const branding = await getBranding();
+  return {
+    title: { default: branding.appName, template: `%s | ${branding.appName}` },
+    description: `${branding.organisationName} audit management.`,
+    robots: { index: false, follow: false },
+    icons: { icon: "/mark.svg" },
+  };
+}
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 

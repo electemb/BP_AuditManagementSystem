@@ -325,10 +325,10 @@ public class BillingTests(CrmApiFactory factory)
         Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CreateClient().GetAsync(Proformas)).StatusCode);
     }
 
-    private static BankAccountRequest Rupees() =>
+    internal static BankAccountRequest Rupees() =>
         new("Sample Bank, Peelamedu branch", "Blue Planet Assurance", "50100223318", "SMPL0001184", null, "INR");
 
-    private static MultipartFormDataContent Payment(
+    internal static MultipartFormDataContent Payment(
         Guid proformaId, decimal amount, string reference, Guid accountId, DateOnly? on = null, string? fileName = null, string mode = "Neft")
     {
         var form = new MultipartFormDataContent

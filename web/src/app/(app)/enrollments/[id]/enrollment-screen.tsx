@@ -6,31 +6,20 @@ import { useState } from "react";
 import { Muted } from "@/components/data";
 import { ConfirmBox, useToast } from "@/components/overlay";
 import { Button, DescriptionList, Empty, Icon, LinkButton, Note, PageHead, Panel, Pill } from "@/components/ui";
-import type { ClientOptions, ClientRights, Enrollment, EnrollmentStatus, KycDocument } from "@/lib/client-types";
+import type { ClientRights, Enrollment, EnrollmentStatus, KycDocument } from "@/lib/client-types";
 import { formatDate } from "@/lib/format";
 import { downloadKycFile } from "../../companies/company-forms";
 import { CONSENT_LABELS, SOURCE_LABELS, STATUS_LABELS } from "../application-model";
 import { startResearch } from "../../research/actions";
 import { statusLabel } from "../../research/research-model";
-import { EnrollmentDialogs, useEnrollmentMoves, type EnrollmentDialog, type EnrollmentLookups } from "../enrollment-dialogs";
+import { useEnrollmentMoves } from "../enrollment-dialogs";
 
 const PATH: EnrollmentStatus[] = ["Draft", "Submitted", "UnderResearch", "Approved"];
 
 /** What comes after the research. Each is shown as not started until its module records something. */
 const LATER_STEPS = ["Audit"];
 
-export function EnrollmentScreen({
-  enrollment,
-  options,
-  lookups,
-  rights,
-}: {
-  enrollment: Enrollment;
-  options: ClientOptions;
-  lookups: EnrollmentLookups;
-  rights: ClientRights;
-}) {
-  const [dialog, setDialog] = useState<EnrollmentDialog | null>(null);
+export function EnrollmentScreen({ enrollment, rights }: { enrollment: Enrollment; rights: ClientRights }) {
   const [opening, setOpening] = useState<KycDocument | null>(null);
   const moves = useEnrollmentMoves();
   const toast = useToast();
@@ -61,16 +50,6 @@ export function EnrollmentScreen({
         }
         actions={
           <>
-            {rights.update ? (
-              <Button icon="pencil" onClick={() => setDialog({ kind: "edit", enrollment: summary })}>
-                Edit
-              </Button>
-            ) : null}
-            {rights.remove ? (
-              <Button kind="d" icon="trash-2" onClick={() => setDialog({ kind: "delete", enrollment: summary })}>
-                Delete
-              </Button>
-            ) : null}
             {rights.update && summary.status === "Draft" ? (
               <Button kind="p" onClick={() => void moves.submit(summary)}>
                 Submit enrollment
@@ -203,14 +182,6 @@ export function EnrollmentScreen({
           </div>
         </div>
       </div>
-      <EnrollmentDialogs
-        dialog={dialog}
-        options={options}
-        lookups={lookups}
-        onDialog={setDialog}
-        onClose={() => setDialog(null)}
-        afterDelete="/enrollments"
-      />
       {opening ? (
         <ConfirmBox
           title={`Open ${opening.type}`}

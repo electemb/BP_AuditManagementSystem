@@ -170,7 +170,7 @@ table.g td{padding:9px 14px;border-bottom:1px solid var(--line);vertical-align:m
 table.g tr:last-child td{border-bottom:0}
 table.g tbody tr.go{cursor:pointer}table.g tbody tr:hover td{background:var(--hover)}
 table.g tr.sel td{background:var(--tint)}
-table.g .ck{width:44px;padding-right:0}table.g .ac{width:1%;white-space:nowrap;text-align:right;padding-left:0}table.g .ac .ib{vertical-align:middle}.ib.sm svg{width:17px;height:17px}.ib.del:hover{background:var(--bad-bg);color:var(--bad)}.ib.gap{visibility:hidden}.vo{display:inline-flex;align-items:center;gap:7px;color:var(--ink-2);font-size:13px;border:1px dashed var(--line-2);border-radius:var(--r);padding:8px 12px;text-align:left}.vo:hover{background:var(--sunk)}.vo svg{width:15px;height:15px;flex:none}
+table.g .ck{width:44px;padding-right:0}table.g .ac{width:52px;white-space:nowrap;text-align:right;padding-left:0}table.g .ac .ib{vertical-align:middle}.ib.sm svg{width:17px;height:17px}.ib.del:hover{background:var(--bad-bg);color:var(--bad)}.ib.gap{visibility:hidden}.vo{display:inline-flex;align-items:center;gap:7px;color:var(--ink-2);font-size:13px;border:1px dashed var(--line-2);border-radius:var(--r);padding:8px 12px;text-align:left}.vo:hover{background:var(--sunk)}.vo svg{width:15px;height:15px;flex:none}
 table.g tfoot td{font-weight:600;background:var(--hover);border-top:1px solid var(--line)}
 table.g.c td{height:42px;padding-block:6px}
 .cell b{font-weight:600;display:block;line-height:1.35}.cell small{color:var(--ink-3);font-size:12.5px;display:block;line-height:1.35}

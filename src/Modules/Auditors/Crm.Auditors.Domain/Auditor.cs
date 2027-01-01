@@ -9,6 +9,19 @@ public enum AuditorType
     External = 2,
 }
 
+/// <summary>How the auditor is engaged. Anyone not on the payroll is an external auditor.</summary>
+public enum EmploymentType
+{
+    /// <summary>On our payroll.</summary>
+    FullTime = 1,
+
+    /// <summary>Works audit by audit.</summary>
+    Freelancer = 2,
+
+    /// <summary>A fixed period, direct or through an audit firm.</summary>
+    Contract = 3,
+}
+
 public enum AuditorStatus
 {
     /// <summary>External, with onboarding steps still open. No offers can be sent.</summary>
@@ -49,10 +62,14 @@ public enum AvailabilityKind
     Available = 2,
 }
 
+/// <param name="FirmId">Only for a contract auditor, and even then optional: a contract can be direct.</param>
+/// <param name="ContractFrom">Only for a contract auditor.</param>
 public sealed record AuditorProfile(
     string FullName,
-    AuditorType Type,
+    EmploymentType Employment,
     Guid? FirmId,
+    DateOnly? ContractFrom,
+    DateOnly? ContractTo,
     string BaseCity,
     double Latitude,
     double Longitude,
@@ -69,7 +86,7 @@ public sealed record ProtectedNumber(string Protected, string Tail, int Length);
 
 public sealed record QualificationDetails(string SchemeCode, string RegistrationNumber, DateOnly ValidFrom, DateOnly ValidTo);
 
-/// <summary>A person who can be allocated to audits: an employee, a freelancer or someone from an audit firm.</summary>
+/// <summary>A person who can be allocated to audits: an employee, a freelancer or a contract auditor.</summary>
 public sealed class Auditor
 {
     public const int NameMaxLength = 200;
@@ -83,6 +100,8 @@ public sealed class Auditor
     private readonly List<Qualification> _qualifications = [];
     private readonly List<ConflictDeclaration> _conflicts = [];
     private readonly List<AvailabilityPeriod> _availability = [];
+    private readonly List<CvEntry> _cv = [];
+    private readonly List<PastAudit> _pastAudits = [];
 
     private Auditor()
     {
@@ -95,10 +114,19 @@ public sealed class Auditor
 
     public string FullName { get; private set; } = string.Empty;
 
-    public AuditorType Type { get; private set; }
+    public EmploymentType Employment { get; private set; }
 
-    /// <summary>Null for an employee or a freelancer.</summary>
+    /// <summary>Only a contract auditor can come from a firm, and a contract can also be direct.</summary>
     public Guid? FirmId { get; private set; }
+
+    public DateOnly? ContractFrom { get; private set; }
+
+    public DateOnly? ContractTo { get; private set; }
+
+    /// <summary>The version of the code of conduct the auditor last accepted.</summary>
+    public string? ConductVersion { get; private set; }
+
+    public DateTimeOffset? ConductAcceptedAt { get; private set; }
 
     public string BaseCity { get; private set; } = string.Empty;
 
@@ -166,6 +194,13 @@ public sealed class Auditor
 
     public IReadOnlyList<AvailabilityPeriod> Availability => _availability;
 
+    public IReadOnlyList<CvEntry> Cv => _cv;
+
+    /// <summary>Audits done before joining the pool.</summary>
+    public IReadOnlyList<PastAudit> PastAudits => _pastAudits;
+
+    public AuditorType Type => Employment == EmploymentType.FullTime ? AuditorType.Internal : AuditorType.External;
+
     public bool IsExternal => Type == AuditorType.External;
 
     public bool HasBank => !string.IsNullOrEmpty(BankName) && !string.IsNullOrEmpty(ProtectedAccountNumber);
@@ -184,8 +219,11 @@ public sealed class Auditor
     public void Update(AuditorProfile profile, AuditorFee fee)
     {
         FullName = profile.FullName.Trim();
-        Type = profile.Type;
-        FirmId = IsExternal ? profile.FirmId : null;
+        Employment = profile.Employment;
+        var contract = Employment == EmploymentType.Contract;
+        FirmId = contract ? profile.FirmId : null;
+        ContractFrom = contract ? profile.ContractFrom : null;
+        ContractTo = contract ? profile.ContractTo : null;
         BaseCity = profile.BaseCity.Trim();
         Latitude = profile.Latitude;
         Longitude = profile.Longitude;
@@ -206,6 +244,17 @@ public sealed class Auditor
         }
 
         RefreshStatus();
+    }
+
+    public void LinkUser(Guid userId) => UserId = userId;
+
+    /// <summary>Whether the auditor has accepted the version of the code of conduct now in force.</summary>
+    public bool HasAccepted(string currentVersion) => ConductVersion == currentVersion;
+
+    public void AcceptConduct(string version, DateTimeOffset now)
+    {
+        ConductVersion = version;
+        ConductAcceptedAt = now;
     }
 
     public void SetPan(ProtectedNumber pan)
@@ -340,6 +389,36 @@ public sealed class Auditor
 
     public bool IsOnLeave(DateOnly day) => _availability.Any(p => p.Kind == AvailabilityKind.Leave && p.From <= day && day <= p.To);
 
+    /// <returns>Null when the entry ends before it starts.</returns>
+    public CvEntry? AddCv(CvDetails details, StoredDocument? file, DateTimeOffset now)
+    {
+        var entry = CvEntry.Create(Id, details, file, now);
+        if (entry is not null)
+        {
+            _cv.Add(entry);
+        }
+
+        return entry;
+    }
+
+    public CvEntry? RemoveCv(Guid entryId)
+    {
+        var entry = _cv.SingleOrDefault(e => e.Id == entryId);
+        if (entry is not null)
+        {
+            _cv.Remove(entry);
+        }
+
+        return entry;
+    }
+
+    public PastAudit AddPastAudit(PastAuditDetails details, StoredDocument? proof, DateTimeOffset now)
+    {
+        var past = PastAudit.Create(Id, details, proof, now);
+        _pastAudits.Add(past);
+        return past;
+    }
+
     private void RefreshStatus()
     {
         if (Status != AuditorStatus.Ended)
@@ -457,4 +536,160 @@ public sealed class AvailabilityPeriod
 
     internal static AvailabilityPeriod Create(Guid auditorId, AvailabilityKind kind, string label, DateOnly from, DateOnly to, DateTimeOffset now) =>
         new() { Id = Guid.CreateVersion7(now), AuditorId = auditorId, Kind = kind, Label = label, From = from, To = to };
+}
+
+public enum CvKind
+{
+    Education = 1,
+    Training = 2,
+    Certification = 3,
+    Experience = 4,
+}
+
+/// <summary>One line of an auditor's CV. Which fields are used depends on the kind.</summary>
+/// <param name="Title">The course, the training, the certification or the designation.</param>
+/// <param name="Organisation">The college, who gave the training, who issued the certificate or the employer.</param>
+/// <param name="Level">Education only, such as a bachelor's degree.</param>
+/// <param name="Reference">The grade for education; the certificate number for a certification.</param>
+/// <param name="Year">Education only: the year passed.</param>
+/// <param name="From">Completed on, issued on, or the first day of the job.</param>
+/// <param name="To">Valid to, or the last day of the job. Null when it has no end.</param>
+/// <param name="Hours">Training only.</param>
+/// <param name="Notes">Experience only: the main work.</param>
+public sealed record CvDetails(
+    CvKind Kind,
+    string Title,
+    string Organisation,
+    string? Level,
+    string? Reference,
+    int? Year,
+    DateOnly? From,
+    DateOnly? To,
+    decimal? Hours,
+    string? Notes);
+
+/// <summary>Education, training, a professional certification or a job, with its certificate.</summary>
+public sealed class CvEntry
+{
+    public const int TextMaxLength = 200;
+    public const int NotesMaxLength = 500;
+    public const int FirstYear = 1960;
+
+    private CvEntry()
+    {
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid AuditorId { get; private set; }
+
+    public CvKind Kind { get; private set; }
+
+    public string Title { get; private set; } = string.Empty;
+
+    public string Organisation { get; private set; } = string.Empty;
+
+    public string? Level { get; private set; }
+
+    public string? Reference { get; private set; }
+
+    public int? Year { get; private set; }
+
+    public DateOnly? From { get; private set; }
+
+    public DateOnly? To { get; private set; }
+
+    public decimal? Hours { get; private set; }
+
+    public string? Notes { get; private set; }
+
+    public Guid? FileId { get; private set; }
+
+    public string? FileName { get; private set; }
+
+    public DateTimeOffset CreatedAt { get; private set; }
+
+    internal static CvEntry? Create(Guid auditorId, CvDetails details, StoredDocument? file, DateTimeOffset now)
+    {
+        var entry = new CvEntry { Id = Guid.CreateVersion7(now), AuditorId = auditorId, Kind = details.Kind, CreatedAt = now };
+        return entry.Update(details, file) ? entry : null;
+    }
+
+    /// <summary>The kind never changes. Fields the kind does not use are dropped.</summary>
+    /// <param name="file">A newly uploaded certificate, or null to keep the one on file.</param>
+    /// <returns>False when the entry ends before it starts.</returns>
+    public bool Update(CvDetails details, StoredDocument? file)
+    {
+        if (details.From is { } from && details.To is { } to && to < from)
+        {
+            return false;
+        }
+
+        var education = Kind == CvKind.Education;
+        Title = details.Title.Trim();
+        Organisation = details.Organisation.Trim();
+        Level = education ? Blank(details.Level) : null;
+        Reference = education || Kind == CvKind.Certification ? Blank(details.Reference) : null;
+        Year = education ? details.Year : null;
+        From = education ? null : details.From;
+        To = Kind is CvKind.Certification or CvKind.Experience ? details.To : null;
+        Hours = Kind == CvKind.Training ? details.Hours : null;
+        Notes = Kind == CvKind.Experience ? Blank(details.Notes) : null;
+        if (file is not null)
+        {
+            FileId = file.FileId;
+            FileName = file.FileName;
+        }
+
+        return true;
+    }
+
+    private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+}
+
+public sealed record PastAuditDetails(string Client, string SchemeCode, DateOnly AuditedOn, int ManDays, string Role);
+
+/// <summary>An audit the person carried out before joining the pool. It counts in their history.</summary>
+public sealed class PastAudit
+{
+    public static readonly IReadOnlyList<string> Roles = ["Lead auditor", "Team auditor", "Observer"];
+
+    private PastAudit()
+    {
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid AuditorId { get; private set; }
+
+    /// <summary>The client and the place, as the auditor describes them. Not a company in our records.</summary>
+    public string Client { get; private set; } = string.Empty;
+
+    public string SchemeCode { get; private set; } = string.Empty;
+
+    public DateOnly AuditedOn { get; private set; }
+
+    public int ManDays { get; private set; }
+
+    public string Role { get; private set; } = string.Empty;
+
+    public Guid? ProofFileId { get; private set; }
+
+    public string? ProofFileName { get; private set; }
+
+    public DateTimeOffset CreatedAt { get; private set; }
+
+    internal static PastAudit Create(Guid auditorId, PastAuditDetails details, StoredDocument? proof, DateTimeOffset now) => new()
+    {
+        Id = Guid.CreateVersion7(now),
+        AuditorId = auditorId,
+        Client = details.Client.Trim(),
+        SchemeCode = details.SchemeCode.Trim(),
+        AuditedOn = details.AuditedOn,
+        ManDays = details.ManDays,
+        Role = details.Role,
+        ProofFileId = proof?.FileId,
+        ProofFileName = proof?.FileName,
+        CreatedAt = now,
+    };
 }

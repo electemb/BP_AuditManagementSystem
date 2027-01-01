@@ -15,7 +15,7 @@ import type { TokenPair } from "@/lib/types";
 // pages and renews the access token shortly before it expires, so pages always render with
 // a valid one. Authorization itself is enforced by the API on every call.
 
-const PUBLIC_PATHS = ["/sign-in", "/two-factor", "/forgot-password", "/set-password", "/session-expired", "/client"];
+const PUBLIC_PATHS = ["/sign-in", "/two-factor", "/forgot-password", "/set-password", "/session-expired", "/client", "/branding"];
 const SIGNED_OUT_ONLY = ["/sign-in", "/two-factor", "/forgot-password"];
 const REFRESH_WHEN_LESS_THAN_MS = 60_000;
 

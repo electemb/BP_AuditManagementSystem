@@ -258,6 +258,8 @@ public sealed class ClientsDbContext(DbContextOptions<ClientsDbContext> options)
         {
             profile.ToTable("business_profile");
             profile.Property(p => p.Id).ValueGeneratedNever();
+            profile.Property(p => p.AppName).HasMaxLength(BusinessProfile.AppNameMaxLength).HasDefaultValue(BusinessProfile.DefaultAppName);
+            profile.Property(p => p.LogoFileName).HasMaxLength(260);
             profile.Property(p => p.TradingName).HasMaxLength(BusinessProfile.NameMaxLength);
             profile.Property(p => p.LegalName).HasMaxLength(BusinessProfile.NameMaxLength);
             profile.Property(p => p.Gstin).HasMaxLength(BusinessProfile.ShortMaxLength);

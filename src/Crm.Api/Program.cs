@@ -1,7 +1,9 @@
 using System.Net;
 using System.Threading.RateLimiting;
 using Crm.Auditors.Endpoints;
+using Crm.Scheduling.Endpoints;
 using Crm.Auditors.Infrastructure;
+using Crm.Scheduling.Infrastructure;
 using Crm.Clients.Endpoints;
 using Crm.Clients.Infrastructure;
 using Crm.Identity.Endpoints;
@@ -25,6 +27,7 @@ builder.Services.AddIdentityModule(builder.Configuration);
 builder.Services.AddPortalsModule(builder.Configuration);
 builder.Services.AddClientsModule(builder.Configuration);
 builder.Services.AddAuditorsModule(builder.Configuration);
+builder.Services.AddSchedulingModule(builder.Configuration);
 
 // The web application calls this API from its server and passes the browser's address in
 // X-Forwarded-For. Only the proxies listed in configuration are believed.
@@ -73,6 +76,7 @@ var v1 = app.MapGroup("/api/v1");
 v1.MapIdentityEndpoints();
 v1.MapClientsEndpoints();
 v1.MapAuditorsEndpoints();
+v1.MapSchedulingEndpoints();
 
 var applyMigrations = app.Configuration.GetValue("Database:MigrateOnStartup", false);
 await app.Services.InitialiseSharedInfrastructureAsync(applyMigrations);
@@ -80,6 +84,7 @@ await app.Services.InitialiseIdentityModuleAsync(applyMigrations);
 await app.Services.InitialisePortalsModuleAsync(applyMigrations);
 await app.Services.InitialiseClientsModuleAsync(applyMigrations);
 await app.Services.InitialiseAuditorsModuleAsync(applyMigrations);
+await app.Services.InitialiseSchedulingModuleAsync(applyMigrations);
 
 await app.RunAsync();
 

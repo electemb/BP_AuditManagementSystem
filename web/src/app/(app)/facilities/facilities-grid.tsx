@@ -66,7 +66,6 @@ export function FacilitiesGrid({
       actions={(facility) => [
         { label: "View facility", icon: "eye", onSelect: () => router.push(`/facilities/${facility.id}`) },
         rights.update && { label: "Edit facility", icon: "pencil", onSelect: () => onDialog({ kind: "edit", facility }) },
-        rights.remove && { label: "Delete facility", icon: "trash-2", danger: true, onSelect: () => onDialog({ kind: "delete", facility }) },
       ]}
       onOpen={(facility) => router.push(`/facilities/${facility.id}`)}
       empty={["factory", "No facilities yet", withinCompany ? "Add the factories this company owns." : "Add a factory to a company to see it here."]}

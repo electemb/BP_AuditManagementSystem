@@ -31,7 +31,7 @@ type Props<T> = {
   sort?: [key: string, direction: 1 | -1];
   segments?: { label: string; test?: (row: T) => boolean }[];
   filters?: { key: string; label: string }[];
-  /** Row actions. A pencil or bin icon is shown on the row; the rest go in the three-dot menu. */
+  /** Row actions, all in the three-dot menu at the end of the row. */
   actions?: (row: T) => (GridRowAction | false | null | undefined)[];
   onOpen?: (row: T) => void;
   empty?: [icon: string, title: string, description: string];
@@ -93,14 +93,6 @@ export function Grid<T>({ name, rows, rowId, columns, placeholder = "Search", so
   const isFiltered = Boolean(query) || Object.values(picked).some((values) => values.length);
 
   const rowActions = visible.map((row) => (actions?.(row) ?? []).filter((action): action is GridRowAction => Boolean(action)));
-  const isEdit = (action: GridRowAction) => action.icon === "pencil";
-  const isDelete = (action: GridRowAction) => action.icon === "trash-2";
-  const has = {
-    edit: rowActions.some((list) => list.some(isEdit)),
-    delete: rowActions.some((list) => list.some(isDelete)),
-    rest: rowActions.some((list) => list.some((action) => !isEdit(action) && !isDelete(action))),
-  };
-  const gap = <span className="ib sm gap" aria-hidden="true" />;
 
   function exportCsv() {
     const cell = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`;
@@ -260,9 +252,6 @@ export function Grid<T>({ name, rows, rowId, columns, placeholder = "Search", so
               <tbody>
                 {visible.map((row, rowIndex) => {
                   const list = rowActions[rowIndex];
-                  const edit = list.find(isEdit);
-                  const remove = list.find(isDelete);
-                  const rest = list.filter((action) => action !== edit && action !== remove);
                   return (
                     <tr
                       key={rowId(row)}
@@ -291,33 +280,17 @@ export function Grid<T>({ name, rows, rowId, columns, placeholder = "Search", so
                       ))}
                       {actions ? (
                         <td className="ac">
-                          {edit ? (
-                            <button type="button" className="ib sm" aria-label={edit.label} title={edit.label} onClick={edit.onSelect}>
-                              <Icon name="pencil" />
-                            </button>
-                          ) : has.edit ? (
-                            gap
-                          ) : null}
-                          {remove ? (
-                            <button type="button" className="ib sm del" aria-label={remove.label} title={remove.label} onClick={remove.onSelect}>
-                              <Icon name="trash-2" />
-                            </button>
-                          ) : has.delete ? (
-                            gap
-                          ) : null}
-                          {rest.length ? (
+                          {list.length ? (
                             <button
                               type="button"
                               className="ib sm"
-                              aria-label="More actions"
-                              title="More actions"
+                              aria-label="Actions"
+                              title="Actions"
                               aria-haspopup="menu"
                               onClick={(event) => setPop({ kind: "row", anchor: event.currentTarget, row })}
                             >
                               <Icon name="ellipsis" />
                             </button>
-                          ) : has.rest ? (
-                            gap
                           ) : null}
                         </td>
                       ) : null}
@@ -361,7 +334,7 @@ export function Grid<T>({ name, rows, rowId, columns, placeholder = "Search", so
         <Menu
           anchor={pop.anchor}
           onClose={closePop}
-          items={(actions?.(pop.row) ?? []).filter((action): action is GridRowAction => Boolean(action) && !isEdit(action as GridRowAction) && !isDelete(action as GridRowAction))}
+          items={(actions?.(pop.row) ?? []).filter((action): action is GridRowAction => Boolean(action))}
         />
       ) : null}
       {pop?.kind === "size" ? (

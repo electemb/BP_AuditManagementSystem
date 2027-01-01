@@ -113,8 +113,10 @@ public class ClientsTests(CrmApiFactory factory)
         Assert.Equal(HttpStatusCode.OK, (await finance.GetAsync($"{Api}/companies")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await finance.PostAsJsonAsync($"{Api}/companies", NewCompany())).StatusCode);
 
-        var lead = await (await admin.PostAsJsonAsync($"{Api}/leads", NewLead(adminId))).ReadAsync<LeadResponse>();
-        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"{Api}/leads/{lead.Id}")).StatusCode);
+        // An administrator reads leads, and changes companies but does not add them.
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync($"{Api}/leads")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.PostAsJsonAsync($"{Api}/leads", NewLead(adminId))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.PostAsJsonAsync($"{Api}/companies", NewCompany())).StatusCode);
 
         var options = await (await admin.GetAsync($"{Api}/clients/options")).ReadAsync<ClientOptionsResponse>();
         Assert.Contains(options.Owners, o => o.Id == adminId);
@@ -189,11 +191,9 @@ public class ClientsTests(CrmApiFactory factory)
         var list = await (await sales.GetAsync($"{Api}/companies")).ReadAsync<List<CompanyListItem>>();
         Assert.Equal(1, list.Single(c => c.Id == company.Id).FacilityCount);
 
-        var blocked = await sales.DeleteAsync($"{Api}/companies/{company.Id}");
-        Assert.Equal("companies.in_use", await blocked.ReadProblemCodeAsync(HttpStatusCode.Conflict));
-
-        Assert.Equal(HttpStatusCode.NoContent, (await sales.DeleteAsync($"{Api}/facilities/{facility.Id}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await sales.DeleteAsync($"{Api}/companies/{company.Id}")).StatusCode);
+        // Companies and facilities are kept: nothing deletes them.
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await sales.DeleteAsync($"{Api}/facilities/{facility.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await sales.DeleteAsync($"{Api}/companies/{company.Id}")).StatusCode);
     }
 
     [Fact]
@@ -249,9 +249,9 @@ public class ClientsTests(CrmApiFactory factory)
         Assert.True((await (await sales.GetAsync($"{Api}/companies")).ReadAsync<List<CompanyListItem>>())
             .Single(c => c.Id == company.Id).KycExpiring);
 
-        var delete = new HttpRequestMessage(HttpMethod.Delete, $"{kyc}/{document.Id}") { Content = JsonContent.Create(new ReasonRequest("Wrong file")) };
-        Assert.Equal(HttpStatusCode.NoContent, (await sales.SendAsync(delete)).StatusCode);
-        Assert.Empty((await (await sales.GetAsync($"{Api}/companies/{company.Id}")).ReadAsync<CompanyResponse>()).KycDocuments);
+        // A document is replaced, never deleted.
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await sales.DeleteAsync($"{kyc}/{document.Id}")).StatusCode);
+        Assert.Single((await (await sales.GetAsync($"{Api}/companies/{company.Id}")).ReadAsync<CompanyResponse>()).KycDocuments);
     }
 
     [Fact]
@@ -278,7 +278,7 @@ public class ClientsTests(CrmApiFactory factory)
             .ReadAsync<RevealResponse>();
         Assert.Equal("priya@northloom.example", email.Value);
 
-        Assert.Equal(HttpStatusCode.NoContent, (await sales.DeleteAsync($"{contacts}/{contact.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await sales.DeleteAsync($"{contacts}/{contact.Id}")).StatusCode);
     }
 
     private static LeadRequest NewLead(Guid? ownerId) => new(

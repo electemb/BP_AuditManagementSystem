@@ -2,9 +2,24 @@
 
 import { FileInput, FormOverlay, Section, SelectInput, TextInput, useFormModel } from "@/components/fields";
 import { ConfirmBox, useToast } from "@/components/overlay";
-import type { AuditorOptions, Qualification } from "@/lib/auditor-types";
-import { addDates, endEngagement, removeQualification, saveQualification } from "./actions";
-import { FILE_HELP, checkDates, checkQualification, type LeaveValues, type QualificationRow } from "./auditor-model";
+import type { AuditorOptions, CvEntry, CvKind, Qualification } from "@/lib/auditor-types";
+import { addDates, addPastAudit, endEngagement, removeCv, removeQualification, saveCv, saveQualification } from "./actions";
+import {
+  CV,
+  FILE_HELP,
+  blankCv,
+  checkCv,
+  checkDates,
+  checkPastAudit,
+  checkQualification,
+  cvHeadline,
+  cvLine,
+  cvRow,
+  type CvRow,
+  type LeaveValues,
+  type PastAuditValues,
+  type QualificationRow,
+} from "./auditor-model";
 
 type Person = { id: string; fullName: string };
 type Saved = (message: string) => void;
@@ -72,6 +87,121 @@ export function QualificationForm({
   );
 }
 
+/** Adds one entry to a part of the CV, or changes one. */
+export function CvForm({
+  auditor,
+  kind,
+  entry,
+  options,
+  onClose,
+  onSaved,
+}: {
+  auditor: Person;
+  kind: CvKind;
+  entry?: CvEntry;
+  options: AuditorOptions;
+  onClose: () => void;
+  onSaved: Saved;
+}) {
+  const part = CV[kind];
+  const thisYear = Number(options.today.slice(0, 4));
+  const form = useFormModel<CvRow>(entry ? cvRow(entry) : blankCv(), (values) => checkCv(kind, values, thisYear));
+
+  function data(values: CvRow): FormData {
+    const body = new FormData();
+    body.set("payload", JSON.stringify(cvLine(kind, values, null)));
+    if (values.file) body.set("file", values.file);
+    return body;
+  }
+
+  return (
+    <FormOverlay
+      form={form}
+      title={entry ? `Edit ${part.title.toLowerCase()}` : part.add}
+      description={auditor.fullName}
+      submitLabel="Save"
+      onClose={onClose}
+      onSubmit={() => form.submit((values) => saveCv(auditor.id, entry?.id ?? null, data(values)), onSaved)}
+    >
+      <Section>
+        {part.fields.map((field) =>
+          field.input === "select" ? (
+            <SelectInput key={field.key} form={form} name={field.key} label={field.label} required={Boolean(field.required)} options={options.educationLevels} />
+          ) : (
+            <TextInput
+              key={field.key}
+              form={form}
+              name={field.key}
+              label={field.label}
+              type={field.input === "date" ? "date" : "text"}
+              numeric={field.input === "year" || field.input === "number"}
+              required={Boolean(field.required)}
+              optional={!field.required}
+            />
+          ),
+        )}
+        <FileInput form={form} name="file" label={part.fileLabel} optional help={FILE_HELP} current={entry?.fileName ?? undefined} />
+      </Section>
+    </FormOverlay>
+  );
+}
+
+export function RemoveCv({ auditor, entry, onClose }: { auditor: Person; entry: CvEntry; onClose: () => void }) {
+  const toast = useToast();
+  return (
+    <ConfirmBox
+      title="Remove this entry?"
+      description={cvHeadline(entry)[0]}
+      confirmLabel="Remove"
+      danger
+      onClose={onClose}
+      onConfirm={async () => {
+        const result = await removeCv(auditor.id, entry.id);
+        onClose();
+        toast(result.ok ? result.message : result.error, !result.ok);
+      }}
+    />
+  );
+}
+
+/** An audit the person did before joining the pool. It counts in their history. */
+export function PastAuditForm({ auditor, options, onClose, onSaved }: { auditor: Person; options: AuditorOptions; onClose: () => void; onSaved: Saved }) {
+  const form = useFormModel<PastAuditValues>({ client: "", schemeCode: "", auditedOn: "", manDays: "", role: "", file: null }, (values) =>
+    checkPastAudit(values, options.today),
+  );
+
+  function data(values: PastAuditValues): FormData {
+    const body = new FormData();
+    body.set("client", values.client.trim());
+    body.set("schemeCode", values.schemeCode);
+    body.set("auditedOn", values.auditedOn);
+    body.set("manDays", values.manDays.trim());
+    body.set("role", values.role);
+    if (values.file) body.set("file", values.file);
+    return body;
+  }
+
+  return (
+    <FormOverlay
+      form={form}
+      title="Add earlier audit"
+      description="Work done before joining"
+      submitLabel="Add audit"
+      onClose={onClose}
+      onSubmit={() => form.submit((values) => addPastAudit(auditor.id, data(values)), onSaved)}
+    >
+      <Section>
+        <TextInput form={form} name="client" label="Client and place" required span={12} />
+        <SelectInput form={form} name="schemeCode" label="Scheme" required options={options.schemes.map((scheme) => ({ value: scheme.code, label: scheme.name }))} />
+        <TextInput form={form} name="auditedOn" type="date" label="Audit date" required max={options.today} />
+        <TextInput form={form} name="manDays" label="Man-days" required numeric />
+        <SelectInput form={form} name="role" label="Role" required options={options.pastAuditRoles} />
+        <FileInput form={form} name="file" label="Proof" optional help={FILE_HELP} />
+      </Section>
+    </FormOverlay>
+  );
+}
+
 /** Leave, or the days an external auditor has said they can work. */
 export function DatesForm({
   auditor,
@@ -112,7 +242,7 @@ export function EndEngagement({ auditor, onClose, onDone }: { auditor: Person; o
   return (
     <ConfirmBox
       title={`End ${auditor.fullName}\u2019s engagement?`}
-      description="No more offers can be sent to this person, and the record can no longer be changed. Past audits and payments are kept."
+      description="Sign-in stops at once. Past audits and payments are kept."
       reasonLabel="Reason"
       confirmLabel="End engagement"
       danger

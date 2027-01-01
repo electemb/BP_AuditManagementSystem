@@ -26,11 +26,6 @@ export function FacilityScreen({ facility, options, rights }: { facility: Facili
                 Edit
               </Button>
             ) : null}
-            {rights.remove ? (
-              <Button kind="d" icon="trash-2" onClick={() => setDialog({ kind: "delete", facility })}>
-                Delete
-              </Button>
-            ) : null}
             {rights.enroll ? (
               <LinkButton kind="p" href={`/enrollments/new?facility=${facility.id}`}>
                 New enrollment
@@ -115,7 +110,7 @@ export function FacilityScreen({ facility, options, rights }: { facility: Facili
           </Panel>
         </div>
       </div>
-      <FacilityDialogs dialog={dialog} options={options} onClose={() => setDialog(null)} afterDelete="/facilities" />
+      <FacilityDialogs dialog={dialog} options={options} onClose={() => setDialog(null)} />
     </>
   );
 }

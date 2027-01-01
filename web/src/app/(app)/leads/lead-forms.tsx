@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { Check, FormOverlay, RadioCards, Section, SelectInput, TextArea, TextInput, useFormModel } from "@/components/fields";
 import { ConfirmBox, useToast } from "@/components/overlay";
 import type { ClientOptions, Lead, LeadStage } from "@/lib/client-types";
@@ -28,17 +27,13 @@ export function LeadDialogs({
   options,
   userId,
   onClose,
-  afterDelete,
 }: {
   dialog: LeadDialog | null;
   options: ClientOptions;
   userId: string;
   onClose: () => void;
-  /** Where to go once the lead on screen no longer exists. */
-  afterDelete?: string;
 }) {
   const toast = useToast();
-  const router = useRouter();
   const saved = (message: string) => {
     onClose();
     toast(message);
@@ -68,15 +63,14 @@ export function LeadDialogs({
     case "delete":
       return (
         <ConfirmBox
-          title={`Delete ${dialog.lead.businessName}?`}
-          description="The lead and its activity will be removed. This cannot be undone."
+          title="Delete this lead?"
+          description={`${dialog.lead.businessName} and its activity will be removed. This cannot be undone.`}
           confirmLabel="Delete lead"
           danger
           onClose={onClose}
           onConfirm={async () => {
             const result = await deleteLead(dialog.lead.id);
             toast(result.ok ? result.message : result.error, !result.ok);
-            if (result.ok && afterDelete) router.push(afterDelete);
           }}
         />
       );

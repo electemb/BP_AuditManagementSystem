@@ -34,5 +34,16 @@ public static class AuditorLists
     public static readonly IReadOnlyList<string> Regions =
         ["South India", "North India", "East India", "West India", "Bangladesh", "Vietnam", "Sri Lanka"];
 
+    public static readonly IReadOnlyList<string> EducationLevels =
+        ["Diploma", "Bachelor\u2019s degree", "Master\u2019s degree", "Doctorate", "Higher secondary", "Other"];
+
+    /// <summary>How an engagement type is shown to people.</summary>
+    public static string Label(Domain.EmploymentType employment) => employment switch
+    {
+        Domain.EmploymentType.FullTime => "Full time",
+        Domain.EmploymentType.Freelancer => "Freelancer",
+        _ => "Contract",
+    };
+
     public static readonly IReadOnlyList<string> LeaveTypes = ["Annual leave", "Sick leave", "Training", "Public holiday"];
 }

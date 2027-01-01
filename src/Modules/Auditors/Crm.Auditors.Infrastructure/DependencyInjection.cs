@@ -22,6 +22,7 @@ public static class DependencyInjection
         services.AddScoped<IAuditorsUnitOfWork>(sp => sp.GetRequiredService<AuditorsDbContext>());
         services.AddScoped<IAuditorRepository, AuditorRepository>();
         services.AddScoped<IAuditFirmRepository, AuditFirmRepository>();
+        services.AddScoped<IConductRepository, ConductRepository>();
         return services;
     }
 

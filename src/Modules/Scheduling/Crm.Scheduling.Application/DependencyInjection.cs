@@ -1,0 +1,20 @@
+using FluentValidation;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Crm.Scheduling.Application;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddSchedulingApplication(this IServiceCollection services)
+    {
+        services.AddScoped<SchedulingAccess>();
+        services.AddScoped<SchedulingReader>();
+        services.AddScoped<AuditIntake>();
+        services.AddScoped<AllocationService>();
+        services.AddScoped<OfferService>();
+        services.AddScoped<AllocationSettingsService>();
+
+        services.AddValidatorsFromAssemblyContaining<SchedulingAccess>(includeInternalTypes: true);
+        return services;
+    }
+}

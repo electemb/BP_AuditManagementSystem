@@ -44,7 +44,7 @@ const COLUMNS: GridColumn<QuotationListItem>[] = [
 
 const SEGMENTS = [{ label: "All" }, ...STATUSES.map((status) => ({ label: status, test: (row: QuotationListItem) => row.status === status }))];
 
-export function QuotationsScreen({ quotations, rights }: { quotations: QuotationListItem[]; rights: { create: boolean; update: boolean; remove: boolean } }) {
+export function QuotationsScreen({ quotations, rights }: { quotations: QuotationListItem[]; rights: { create: boolean; update: boolean } }) {
   const router = useRouter();
   const toast = useToast();
   const [deleting, setDeleting] = useState<QuotationListItem | null>(null);
@@ -85,14 +85,14 @@ export function QuotationsScreen({ quotations, rights }: { quotations: Quotation
               icon: "copy-plus",
               onSelect: () => router.push(`/quotations/${row.id}/edit?revision=1`),
             },
-          rights.remove && row.status === "Draft" && { label: "Delete draft", icon: "trash-2", danger: true, onSelect: () => setDeleting(row) },
+          rights.update && row.status === "Draft" && { label: "Delete draft", icon: "trash-2", danger: true, onSelect: () => setDeleting(row) },
         ]}
         empty={["file-text", "No quotations yet", "A quotation can be made once client research ends in Go."]}
       />
       {deleting ? (
         <ConfirmBox
           title={`Delete ${deleting.number}?`}
-          description="This draft has not been sent to the client. Deleting it cannot be undone."
+          description="This draft will be removed."
           confirmLabel="Delete draft"
           danger
           onClose={() => setDeleting(null)}

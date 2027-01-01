@@ -33,15 +33,6 @@ internal static class CompanyEndpoints
             .Validate<CompanyRequest>()
             .RequirePermission(Permissions.Enrollment.Update);
 
-        companies.MapPost("/{id:guid}/deactivate", async (Guid id, CompanyService service, CancellationToken ct) =>
-                (await service.MarkInactiveAsync(id, ct)).ToHttp())
-            .RequirePermission(Permissions.Enrollment.Update);
-
-        companies.MapDelete("/{id:guid}", async (Guid id, CompanyService service, CancellationToken ct) =>
-                (await service.DeleteAsync(id, ct)).ToHttp())
-            .RequirePermission(Permissions.Enrollment.Delete)
-            .WithSummary("Delete a company that nothing else is linked to.");
-
         MapContacts(companies.MapGroup("/{id:guid}/contacts"));
         MapKyc(companies.MapGroup("/{id:guid}/kyc"));
     }
@@ -56,10 +47,6 @@ internal static class CompanyEndpoints
         contacts.MapPut("/{contactId:guid}", async (Guid id, Guid contactId, ContactRequest request, CompanyService service, CancellationToken ct) =>
                 (await service.SaveContactAsync(id, contactId, request, ct)).ToHttp())
             .Validate<ContactRequest>()
-            .RequirePermission(Permissions.Enrollment.Update);
-
-        contacts.MapDelete("/{contactId:guid}", async (Guid id, Guid contactId, CompanyService service, CancellationToken ct) =>
-                (await service.RemoveContactAsync(id, contactId, ct)).ToHttp())
             .RequirePermission(Permissions.Enrollment.Update);
 
         contacts.MapPost("/{contactId:guid}/reveal", async (Guid id, Guid contactId, RevealRequest request, CompanyService service, CancellationToken ct) =>
@@ -100,11 +87,6 @@ internal static class CompanyEndpoints
             .Validate<ReasonRequest>()
             .RequirePermission(Permissions.Enrollment.Read)
             .WithSummary("Download the file. The reason is written to the audit log.");
-
-        kyc.MapDelete("/{documentId:guid}", async (Guid id, Guid documentId, [FromBody] ReasonRequest request, KycService service, CancellationToken ct) =>
-                (await service.DeleteAsync(id, documentId, request, ct)).ToHttp())
-            .Validate<ReasonRequest>()
-            .RequirePermission(Permissions.Enrollment.Update);
     }
 
     private static async Task<IResult> SaveAsync(Guid companyId, Guid? documentId, HttpRequest http, KycService service, CancellationToken ct)

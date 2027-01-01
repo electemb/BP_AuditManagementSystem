@@ -9,8 +9,10 @@ internal sealed class AuditorRepository(AuditorsDbContext db) : IAuditorReposito
     public void Add(Auditor auditor) => db.Auditors.Add(auditor);
 
     public Task<Auditor?> FindAsync(Guid id, CancellationToken cancellationToken) =>
-        db.Auditors.Include(a => a.Qualifications).Include(a => a.Conflicts).Include(a => a.Availability).AsSplitQuery()
-            .SingleOrDefaultAsync(a => a.Id == id, cancellationToken);
+        Full().SingleOrDefaultAsync(a => a.Id == id, cancellationToken);
+
+    public Task<Auditor?> FindByUserAsync(Guid userId, CancellationToken cancellationToken) =>
+        Full().FirstOrDefaultAsync(a => a.UserId == userId, cancellationToken);
 
     public async Task<IReadOnlyList<Auditor>> ListAsync(CancellationToken cancellationToken) =>
         await db.Auditors.AsNoTracking().Include(a => a.Qualifications).OrderBy(a => a.FullName).ToListAsync(cancellationToken);
@@ -21,6 +23,21 @@ internal sealed class AuditorRepository(AuditorsDbContext db) : IAuditorReposito
 
     public Task<bool> EmailTakenAsync(string email, Guid? exceptId, CancellationToken cancellationToken) =>
         db.Auditors.AnyAsync(a => a.Email == email && a.Id != exceptId, cancellationToken);
+
+    private IQueryable<Auditor> Full() =>
+        db.Auditors.Include(a => a.Qualifications).Include(a => a.Conflicts).Include(a => a.Availability)
+            .Include(a => a.Cv).Include(a => a.PastAudits).AsSplitQuery();
+}
+
+internal sealed class ConductRepository(AuditorsDbContext db) : IConductRepository
+{
+    public void Add(CodeOfConduct conduct) => db.CodesOfConduct.Add(conduct);
+
+    public Task<CodeOfConduct> CurrentAsync(CancellationToken cancellationToken) =>
+        db.CodesOfConduct.AsNoTracking().OrderByDescending(c => c.PublishedAt).FirstAsync(cancellationToken);
+
+    public Task<bool> VersionExistsAsync(string version, CancellationToken cancellationToken) =>
+        db.CodesOfConduct.AnyAsync(c => c.Version == version, cancellationToken);
 }
 
 internal sealed class AuditFirmRepository(AuditorsDbContext db) : IAuditFirmRepository

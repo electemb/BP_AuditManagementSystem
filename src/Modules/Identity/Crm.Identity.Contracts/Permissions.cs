@@ -11,7 +11,6 @@ public static class Permissions
         public const string Read = "leads.read";
         public const string Create = "leads.create";
         public const string Update = "leads.update";
-        public const string Delete = "leads.delete";
     }
 
     public static class Enrollment
@@ -19,7 +18,6 @@ public static class Permissions
         public const string Read = "enrollment.read";
         public const string Create = "enrollment.create";
         public const string Update = "enrollment.update";
-        public const string Delete = "enrollment.delete";
 
         /// <summary>See KYC documents and personal data unmasked, with a logged reason.</summary>
         public const string ViewUnmasked = "enrollment.pii.unmask";
@@ -44,7 +42,6 @@ public static class Permissions
         public const string Read = "quotation.read";
         public const string Create = "quotation.create";
         public const string Update = "quotation.update";
-        public const string Delete = "quotation.delete";
 
         /// <summary>Approve a discount above the limit in the organisation settings (FR-QT-03).</summary>
         public const string ApproveDiscount = "quotation.discount.approve";

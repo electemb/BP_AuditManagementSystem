@@ -82,6 +82,19 @@ public sealed class CrmApiFactory : WebApplicationFactory<Program>, IAsyncLifeti
         Assert.True((await users.AddToRoleAsync(user, role)).Succeeded);
         return user;
     }
+
+    /// <summary>Stands in for following the invitation: gives an invited account its password.</summary>
+    public async Task ActivateAsync(string email)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+
+        var user = await users.FindByEmailAsync(email);
+        Assert.NotNull(user);
+        Assert.Equal(UserStatus.Invited, user.Status);
+        user.AcceptInvitation();
+        Assert.True((await users.AddPasswordAsync(user, Password)).Succeeded);
+    }
 }
 
 /// <summary>Stands in for email: keeps the links so a test can follow them.</summary>

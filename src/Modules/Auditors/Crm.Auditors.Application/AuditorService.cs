@@ -2,6 +2,7 @@ using Crm.Auditors.Application.Abstractions;
 using Crm.Auditors.Contracts;
 using Crm.Auditors.Domain;
 using Crm.Identity.Contracts;
+using Crm.Identity.Contracts.Directory;
 using Crm.Portals.Contracts;
 using Crm.SharedKernel.Auditing;
 using Crm.SharedKernel.Files;
@@ -13,14 +14,16 @@ using ICompanyDirectory = Crm.Clients.Contracts.ICompanyDirectory;
 namespace Crm.Auditors.Application;
 
 /// <summary>
-/// The auditor pool: employees, freelancers and firm auditors, with their qualifications,
-/// terms, onboarding, conflicts and availability (SRS FR-ADR-01 to 06).
+/// The auditor pool: full-time, freelance and contract auditors, with their qualifications,
+/// CV, terms, onboarding, conflicts and availability (SRS FR-ADR-01 to 06).
 /// </summary>
 public sealed class AuditorService(
     IAuditorRepository auditors,
     IAuditFirmRepository firms,
     IAuditorsUnitOfWork unitOfWork,
     AuditorAccess access,
+    AuditorReader reader,
+    IAuditorLogins logins,
     ISchemeDirectory schemes,
     ICompanyDirectory companies,
     IValidator<AuditorRequest> validator,
@@ -30,8 +33,7 @@ public sealed class AuditorService(
     IAuditTrail audit)
 {
     public const string IdFileKey = "idFile";
-    private const string EntityType = "Auditor";
-    private const int PanLength = 10;
+    internal const string EntityType = "Auditor";
 
     public async Task<AuditorListResponse> ListAsync(CancellationToken cancellationToken)
     {
@@ -40,13 +42,9 @@ public sealed class AuditorService(
             return new AuditorListResponse([], false, false);
         }
 
-        var names = await NamesAsync(cancellationToken);
+        var names = await reader.NamesAsync(cancellationToken);
         return new AuditorListResponse(
-            [
-                .. (await auditors.ListAsync(cancellationToken)).Select(a => new AuditorListItem(
-                    a.Id, a.FullName, a.Type.ToString(), a.FirmId, FirmName(a, names), a.BaseCity, a.Languages,
-                    Qualifications(a, names), a.Status.ToString())),
-            ],
+            [.. (await auditors.ListAsync(cancellationToken)).Select(a => AuditorReader.ToListItem(a, names))],
             await access.MayCreateAsync(cancellationToken),
             await access.MayUpdateAsync(cancellationToken));
     }
@@ -59,6 +57,8 @@ public sealed class AuditorService(
             AuditorLists.Languages,
             AuditorLists.Regions,
             AuditorLists.LeaveTypes,
+            AuditorLists.EducationLevels,
+            PastAudit.Roles,
             [.. (await schemes.ListAsync(cancellationToken)).Where(s => s.IsLive).Select(s => new SchemeOption(s.Code, s.Name))],
             mayRead
                 ? [.. (await firms.ListAsync(cancellationToken)).Where(f => f.Status == FirmStatus.Active).Select(f => new FirmOption(f.Id, f.Name, f.City))]
@@ -69,8 +69,8 @@ public sealed class AuditorService(
 
     public async Task<Result<AuditorResponse>> GetAsync(Guid id, CancellationToken cancellationToken)
     {
-        var auditor = await access.MayReadAsync(cancellationToken) ? await auditors.FindAsync(id, cancellationToken) : null;
-        return auditor is null ? AuditorsErrors.AuditorNotFound : await ToResponseAsync(auditor, cancellationToken);
+        var auditor = await reader.FindForReadAsync(id, cancellationToken);
+        return auditor is null ? AuditorsErrors.AuditorNotFound : await reader.ToResponseAsync(auditor, cancellationToken);
     }
 
     public Task<Result<AuditorResponse>> CreateAsync(
@@ -83,7 +83,7 @@ public sealed class AuditorService(
 
     public async Task<Result<AuditorResponse>> EndAsync(Guid id, ReasonRequest request, CancellationToken cancellationToken)
     {
-        var (auditor, error) = await FindForUpdateAsync(id, cancellationToken);
+        var (auditor, error) = await reader.FindForUpdateAsync(id, cancellationToken);
         if (error is not null)
         {
             return error;
@@ -91,14 +91,19 @@ public sealed class AuditorService(
 
         auditor!.End(request.Reason, access.Today);
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        if (auditor.UserId is { } userId)
+        {
+            await logins.EndAsync(userId, access.UserId, cancellationToken);
+        }
+
         await audit.WriteAsync(
-            new AuditRecord("Update", EntityType, auditor.FullName, auditor.Id, "Engagement ended.", request.Reason.Trim()), cancellationToken);
-        return await ToResponseAsync(auditor, cancellationToken);
+            new AuditRecord("Update", EntityType, auditor.FullName, auditor.Id, "Engagement ended, access removed.", request.Reason.Trim()), cancellationToken);
+        return await reader.ToResponseAsync(auditor, cancellationToken);
     }
 
     public async Task<Result<AuditorResponse>> CompleteStepAsync(Guid id, string step, CancellationToken cancellationToken)
     {
-        var (auditor, error) = await FindForUpdateAsync(id, cancellationToken);
+        var (auditor, error) = await reader.FindForUpdateAsync(id, cancellationToken);
         if (error is not null)
         {
             return error;
@@ -112,14 +117,14 @@ public sealed class AuditorService(
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await audit.WriteAsync(
             new AuditRecord("Approve", EntityType, auditor.FullName, auditor.Id, $"Onboarding step completed: {step}."), cancellationToken);
-        return await ToResponseAsync(auditor, cancellationToken);
+        return await reader.ToResponseAsync(auditor, cancellationToken);
     }
 
     /// <summary>Adds a qualification, or changes one. A new one needs its proof.</summary>
     public async Task<Result<AuditorResponse>> SaveQualificationAsync(
         Guid id, Guid? qualificationId, QualificationLine line, UploadFile? proof, CancellationToken cancellationToken)
     {
-        var (auditor, error) = await FindForUpdateAsync(id, cancellationToken);
+        var (auditor, error) = await reader.FindForUpdateAsync(id, cancellationToken);
         if (error is not null)
         {
             return error;
@@ -172,12 +177,12 @@ public sealed class AuditorService(
 
         await audit.WriteAsync(
             new AuditRecord("Update", EntityType, auditor!.FullName, auditor.Id, $"Qualification saved: {details.SchemeCode}."), cancellationToken);
-        return await ToResponseAsync(auditor, cancellationToken);
+        return await reader.ToResponseAsync(auditor, cancellationToken);
     }
 
     public async Task<Result<AuditorResponse>> RemoveQualificationAsync(Guid id, Guid qualificationId, CancellationToken cancellationToken)
     {
-        var (auditor, error) = await FindForUpdateAsync(id, cancellationToken);
+        var (auditor, error) = await reader.FindForUpdateAsync(id, cancellationToken);
         if (error is not null)
         {
             return error;
@@ -197,13 +202,13 @@ public sealed class AuditorService(
 
         await audit.WriteAsync(
             new AuditRecord("Update", EntityType, auditor.FullName, auditor.Id, $"Qualification removed: {removed.SchemeCode}."), cancellationToken);
-        return await ToResponseAsync(auditor, cancellationToken);
+        return await reader.ToResponseAsync(auditor, cancellationToken);
     }
 
     /// <summary>The certificate behind a qualification, for anyone who reads the pool.</summary>
     public async Task<Result<StoredFileContent>> OpenProofAsync(Guid id, Guid qualificationId, CancellationToken cancellationToken)
     {
-        var auditor = await access.MayReadAsync(cancellationToken) ? await auditors.FindAsync(id, cancellationToken) : null;
+        var auditor = await reader.FindForReadAsync(id, cancellationToken);
         if (auditor is null)
         {
             return AuditorsErrors.AuditorNotFound;
@@ -228,7 +233,7 @@ public sealed class AuditorService(
 
     public async Task<Result<AuditorResponse>> AddAvailabilityAsync(Guid id, AvailabilityRequest request, CancellationToken cancellationToken)
     {
-        var (auditor, error) = await FindForUpdateAsync(id, cancellationToken);
+        var (auditor, error) = await reader.FindForUpdateAsync(id, cancellationToken);
         if (error is not null)
         {
             return error;
@@ -246,12 +251,12 @@ public sealed class AuditorService(
         await audit.WriteAsync(
             new AuditRecord("Update", EntityType, auditor.FullName, auditor.Id, kind == AvailabilityKind.Leave ? "Leave added." : "Availability added."),
             cancellationToken);
-        return await ToResponseAsync(auditor, cancellationToken);
+        return await reader.ToResponseAsync(auditor, cancellationToken);
     }
 
     public async Task<Result<AuditorResponse>> RemoveAvailabilityAsync(Guid id, Guid periodId, CancellationToken cancellationToken)
     {
-        var (auditor, error) = await FindForUpdateAsync(id, cancellationToken);
+        var (auditor, error) = await reader.FindForUpdateAsync(id, cancellationToken);
         if (error is not null)
         {
             return error;
@@ -264,13 +269,13 @@ public sealed class AuditorService(
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await audit.WriteAsync(new AuditRecord("Update", EntityType, auditor.FullName, auditor.Id, "Dates removed."), cancellationToken);
-        return await ToResponseAsync(auditor, cancellationToken);
+        return await reader.ToResponseAsync(auditor, cancellationToken);
     }
 
     /// <summary>Shows one masked value in full. The reason is written to the audit log.</summary>
     public async Task<Result<RevealResponse>> RevealAsync(Guid id, RevealRequest request, CancellationToken cancellationToken)
     {
-        var auditor = await access.MayReadAsync(cancellationToken) ? await auditors.FindAsync(id, cancellationToken) : null;
+        var auditor = await reader.FindForReadAsync(id, cancellationToken);
         if (auditor is null)
         {
             return AuditorsErrors.AuditorNotFound;
@@ -343,7 +348,7 @@ public sealed class AuditorService(
         }
         else
         {
-            (auditor, var error) = await FindForUpdateAsync(id.Value, cancellationToken);
+            (auditor, var error) = await reader.FindForUpdateAsync(id.Value, cancellationToken);
             if (error is not null)
             {
                 return error;
@@ -363,16 +368,29 @@ public sealed class AuditorService(
             return AuditorsErrors.Field("auditors.masked_value", phone is null ? "Phone" : "Email", "Enter the full value, not the masked one.");
         }
 
-        if (await auditors.EmailTakenAsync(email.ToLowerInvariant(), id, cancellationToken))
+        if (await auditors.EmailTakenAsync(email.ToLowerInvariant(), id, cancellationToken)
+            || await logins.EmailTakenAsync(email, auditor?.UserId, cancellationToken))
         {
-            return AuditorsErrors.Field("auditors.email_taken", "Email", "Another auditor already uses this email.");
+            return AuditorsErrors.Field("auditors.email_taken", "Email", "Another user already has this email.");
         }
 
-        var type = Enum.Parse<AuditorType>(request.Type!);
-        var external = type == AuditorType.External;
-        if (external && await CheckExternalAsync(request, auditor, cancellationToken) is { } invalid)
+        var employment = Enum.Parse<EmploymentType>(request.Employment!);
+        var external = employment != EmploymentType.FullTime;
+        var firmId = employment == EmploymentType.Contract ? request.FirmId : null;
+        if (await CheckFirmAsync(firmId, auditor, cancellationToken) is { } badFirm)
+        {
+            return badFirm;
+        }
+
+        if (external && CheckExternal(request, auditor) is { } invalid)
         {
             return invalid;
+        }
+
+        var cv = request.Cv ?? [];
+        if (CheckCv(cv, auditor, uploads) is { } badCv)
+        {
+            return badCv;
         }
 
         var lines = request.Qualifications!;
@@ -401,7 +419,8 @@ public sealed class AuditorService(
         var keepsBank = external && KeepsBank(request, auditor);
         var (latitude, longitude) = AuditorLists.Cities[request.BaseCity!];
         var profile = new AuditorProfile(
-            request.FullName!, type, request.FirmId, request.BaseCity!, latitude, longitude, phone, email, request.Languages!, request.Regions!);
+            request.FullName!, employment, firmId, request.ContractFrom, request.ContractTo, request.BaseCity!, latitude, longitude, phone, email,
+            request.Languages!, request.Regions!);
         var fee = new AuditorFee(
             external ? Enum.Parse<FeeBasis>(request.FeeBasis!) : FeeBasis.PerDay, request.Rate!.Value, request.RateValidFrom, request.RateValidTo);
         List<Guid> replacedFiles = [];
@@ -470,6 +489,35 @@ public sealed class AuditorService(
             existing.Update(details, proof);
         }
 
+        foreach (var gone in auditor.Cv.Where(e => cv.All(l => l.Id != e.Id)).ToList())
+        {
+            auditor.RemoveCv(gone.Id);
+            if (gone.FileId is { } goneFile)
+            {
+                replacedFiles.Add(goneFile);
+            }
+        }
+
+        foreach (var line in cv)
+        {
+            var certificate = line.FileKey is { Length: > 0 } key && uploads.TryGetValue(key, out var file)
+                ? await files.StoreAsync(file, cancellationToken)
+                : null;
+            if (line.Id is null)
+            {
+                auditor.AddCv(line.ToDetails(), certificate, access.Now);
+                continue;
+            }
+
+            var existing = auditor.Cv.Single(e => e.Id == line.Id);
+            if (certificate is not null && existing.FileId is { } oldFile)
+            {
+                replacedFiles.Add(oldFile);
+            }
+
+            existing.Update(line.ToDetails(), certificate);
+        }
+
         auditor.SetConflicts([.. conflicts.Select(c => (c.CompanyId, c.Reason!))], access.Today, access.Now);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         foreach (var fileId in replacedFiles)
@@ -477,22 +525,81 @@ public sealed class AuditorService(
             await files.DeleteAsync(fileId, cancellationToken);
         }
 
+        await SyncLoginAsync(auditor, cancellationToken);
         await audit.WriteAsync(new AuditRecord(id is null ? "Create" : "Update", EntityType, auditor.FullName, auditor.Id, "Auditor saved."), cancellationToken);
-        return await ToResponseAsync(auditor, cancellationToken);
+        return await reader.ToResponseAsync(auditor, cancellationToken);
     }
 
-    /// <summary>What only an external auditor needs: a live firm when one is named, and a PAN and account number on file.</summary>
-    private async Task<Error?> CheckExternalAsync(AuditorRequest request, Auditor? auditor, CancellationToken cancellationToken)
+    /// <summary>
+    /// The auditor has a sign-in account from the day they are added. It is created without an
+    /// invitation, which an administrator sends from the users page.
+    /// </summary>
+    private async Task SyncLoginAsync(Auditor auditor, CancellationToken cancellationToken)
     {
-        if (request.FirmId is { } firmId && firmId != auditor?.FirmId)
+        var login = new AuditorLogin(auditor.Email, auditor.FullName, auditor.IsExternal);
+        if (auditor.UserId is { } userId)
         {
-            var firm = await firms.FindAsync(firmId, cancellationToken);
-            if (firm is null || firm.Status != FirmStatus.Active)
+            await logins.UpdateAsync(userId, login, access.UserId, cancellationToken);
+            return;
+        }
+
+        if (await logins.CreateAsync(login, access.UserId, cancellationToken) is { } created)
+        {
+            auditor.LinkUser(created);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    /// <summary>A contract can be through a firm, which must then be a live one.</summary>
+    private async Task<Error?> CheckFirmAsync(Guid? firmId, Auditor? auditor, CancellationToken cancellationToken)
+    {
+        if (firmId is not { } chosen || chosen == auditor?.FirmId)
+        {
+            return null;
+        }
+
+        var firm = await firms.FindAsync(chosen, cancellationToken);
+        return firm is null || firm.Status != FirmStatus.Active
+            ? AuditorsErrors.Field("auditors.firm_unknown", "FirmId", "Choose an active audit firm, or leave this empty for a direct contract.")
+            : null;
+    }
+
+    /// <summary>CV lines that are being kept must exist, their certificates must be usable, and nobody passed a course in the future.</summary>
+    private Error? CheckCv(IReadOnlyList<CvLine> lines, Auditor? auditor, IReadOnlyDictionary<string, UploadFile> uploads)
+    {
+        for (var index = 0; index < lines.Count; index++)
+        {
+            var line = lines[index];
+            if (line.Id is { } lineId && auditor?.Cv.Any(e => e.Id == lineId && e.Kind.ToString() == line.Kind) != true)
             {
-                return AuditorsErrors.Field("auditors.firm_unknown", "FirmId", "Choose an active audit firm, or leave this empty for a freelancer.");
+                return AuditorsErrors.CvEntryNotFound;
+            }
+
+            if (line.Year > access.Today.Year)
+            {
+                return AuditorsErrors.Field("auditors.cv_year", $"Cv[{index}].Year", $"Enter a year from {CvEntry.FirstYear} to {access.Today.Year}.");
+            }
+
+            if (line.FileKey is { Length: > 0 } key)
+            {
+                if (!uploads.TryGetValue(key, out var file))
+                {
+                    return AuditorsErrors.Field("files.missing", $"Cv[{index}].File", "The certificate did not arrive. Choose it again.");
+                }
+
+                if (UploadRules.Check(file, $"Cv[{index}].File") is { } badFile)
+                {
+                    return badFile;
+                }
             }
         }
 
+        return null;
+    }
+
+    /// <summary>What only an external auditor needs: a PAN and bank details on file.</summary>
+    private static Error? CheckExternal(AuditorRequest request, Auditor? auditor)
+    {
         if (string.IsNullOrWhiteSpace(request.Pan) && auditor?.ProtectedPan is null)
         {
             return AuditorsErrors.Field("auditors.pan_required", "Pan", "Enter the PAN.");
@@ -564,76 +671,4 @@ public sealed class AuditorService(
         (await schemes.ListAsync(cancellationToken)).Any(s => s.Code == code);
 
     private ProtectedNumber Protect(string number) => new(protector.Protect(number), number[^Math.Min(4, number.Length)..], number.Length);
-
-    private async Task<(Auditor? Auditor, Error? Error)> FindForUpdateAsync(Guid id, CancellationToken cancellationToken)
-    {
-        if (!await access.MayUpdateAsync(cancellationToken))
-        {
-            return (null, AuditorsErrors.NotAllowed);
-        }
-
-        var auditor = await auditors.FindAsync(id, cancellationToken);
-        return auditor is null ? (null, AuditorsErrors.AuditorNotFound)
-            : auditor.Status == AuditorStatus.Ended ? (null, AuditorsErrors.Ended)
-            : (auditor, null);
-    }
-
-    private sealed record Names(IReadOnlyDictionary<string, string> Schemes, IReadOnlyDictionary<Guid, string> Firms, DateOnly Today);
-
-    private async Task<Names> NamesAsync(CancellationToken cancellationToken) => new(
-        (await schemes.ListAsync(cancellationToken)).ToDictionary(s => s.Code, s => s.Name, StringComparer.Ordinal),
-        (await firms.ListAsync(cancellationToken)).ToDictionary(f => f.Id, f => f.Name),
-        access.Today);
-
-    private static string? FirmName(Auditor auditor, Names names) =>
-        auditor.FirmId is { } firmId ? names.Firms.GetValueOrDefault(firmId) : null;
-
-    private static IReadOnlyList<QualificationResponse> Qualifications(Auditor auditor, Names names) =>
-    [
-        .. auditor.Qualifications.OrderBy(q => q.SchemeCode, StringComparer.Ordinal).ThenBy(q => q.ValidTo).Select(q => new QualificationResponse(
-            q.Id, q.SchemeCode, names.Schemes.GetValueOrDefault(q.SchemeCode, q.SchemeCode), q.RegistrationNumber, q.ValidFrom, q.ValidTo,
-            q.ProofFileName, q.StatusOn(names.Today).ToString())),
-    ];
-
-    private async Task<AuditorResponse> ToResponseAsync(Auditor auditor, CancellationToken cancellationToken)
-    {
-        var names = await NamesAsync(cancellationToken);
-        var companyNames = await companies.GetNamesAsync([.. auditor.Conflicts.Select(c => c.CompanyId)], cancellationToken);
-        var mayUpdate = await access.MayUpdateAsync(cancellationToken);
-        var maySeeTerms = await access.MaySeeTermsAsync(cancellationToken);
-        var maySeeBank = await access.MaySeeBankAsync(cancellationToken);
-        var open = auditor.Status != AuditorStatus.Ended;
-        return new AuditorResponse(
-            auditor.Id, auditor.FullName, auditor.Type.ToString(), auditor.FirmId, FirmName(auditor, names), auditor.BaseCity,
-            auditor.Languages, auditor.Regions, PersonalData.MaskPhone(auditor.Phone), PersonalData.MaskEmail(auditor.Email),
-            auditor.Status.ToString(), auditor.JoinedOn, auditor.EndedOn, auditor.EndReason,
-            auditor.IsExternal ? new OnboardingResponse(auditor.KycVerified, auditor.TermsSigned, auditor.NdaSigned, auditor.HasBank) : null,
-            Qualifications(auditor, names),
-            [
-                .. auditor.Conflicts.OrderBy(c => c.DeclaredOn).Select(c => new ConflictResponse(
-                    c.Id, c.CompanyId, companyNames.GetValueOrDefault(c.CompanyId, "A company that was removed"), c.Reason, c.DeclaredOn)),
-            ],
-            [
-                .. auditor.Availability.OrderBy(p => p.From).Select(p => new AvailabilityResponse(p.Id, p.Kind.ToString(), p.Label, p.From, p.To)),
-            ],
-            maySeeTerms
-                ? new TermsResponse(
-                    auditor.FeeBasis.ToString(), auditor.Rate, Auditor.Currency, auditor.RateValidFrom, auditor.RateValidTo,
-                    maySeeBank && auditor.PanTail is { } tail ? new string('X', PanLength - tail.Length) + tail : null,
-                    auditor.ProtectedPan is not null,
-                    auditor.IdFileName)
-                : null,
-            maySeeBank && auditor.HasBank
-                ? new BankResponse(
-                    auditor.BankName!, new string('X', Math.Max(0, auditor.AccountLength - auditor.AccountTail!.Length)) + auditor.AccountTail,
-                    auditor.Ifsc ?? string.Empty)
-                : null,
-            maySeeBank,
-            new AuditorRights(
-                mayUpdate && open,
-                mayUpdate,
-                maySeeBank && auditor.ProtectedPan is not null,
-                auditor.HasBank && await access.MayAsync(Permissions.AuditorPool.ReadBankDetails, cancellationToken),
-                auditor.IdFileId is not null && await access.MayAsync(Permissions.AuditorPool.ReadKyc, cancellationToken)));
-    }
 }

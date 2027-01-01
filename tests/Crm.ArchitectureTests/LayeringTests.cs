@@ -24,7 +24,7 @@ namespace Crm.ArchitectureTests;
 /// </summary>
 public class LayeringTests
 {
-    private static readonly string[] ModuleNames = ["Identity", "Clients", "Portals", "Auditors"];
+    private static readonly string[] ModuleNames = ["Identity", "Clients", "Portals", "Auditors", "Scheduling"];
 
     public static TheoryData<string> Modules => [.. ModuleNames];
 
@@ -70,6 +70,7 @@ public class LayeringTests
             "Clients" => (typeof(Lead).Assembly, typeof(ClientAccess).Assembly, typeof(LeadRequest).Assembly, typeof(ClientsEndpoints).Assembly),
 
             "Auditors" => (typeof(Auditor).Assembly, typeof(AuditorAccess).Assembly, typeof(AuditorRequest).Assembly, typeof(AuditorsEndpoints).Assembly),
+            "Scheduling" => (typeof(Crm.Scheduling.Domain.Audit).Assembly, typeof(Crm.Scheduling.Application.SchedulingAccess).Assembly, typeof(Crm.Scheduling.Contracts.OfferLine).Assembly, typeof(Crm.Scheduling.Endpoints.SchedulingEndpoints).Assembly),
 
             // The scheme catalogue has no application or endpoint layer yet.
             "Portals" => (typeof(Scheme).Assembly, null, typeof(ISchemeDirectory).Assembly, null),

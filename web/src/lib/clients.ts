@@ -18,7 +18,6 @@ export function leadRights(profile: Profile): ClientRights {
   return {
     create: can(profile, PERMISSIONS.createLeads),
     update: can(profile, PERMISSIONS.updateLeads),
-    remove: can(profile, PERMISSIONS.deleteLeads),
     verifyKyc: false,
     enroll: can(profile, PERMISSIONS.createClients),
     startResearch: can(profile, PERMISSIONS.startResearch),
@@ -31,7 +30,6 @@ export function clientRights(profile: Profile): ClientRights {
   return {
     create: can(profile, PERMISSIONS.createClients),
     update: can(profile, PERMISSIONS.updateClients),
-    remove: can(profile, PERMISSIONS.deleteClients),
     verifyKyc: can(profile, PERMISSIONS.verifyKyc),
     enroll: can(profile, PERMISSIONS.createClients),
     startResearch: can(profile, PERMISSIONS.startResearch),

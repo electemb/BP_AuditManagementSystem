@@ -18,6 +18,7 @@ public class AuditorsTests(CrmApiFactory factory)
     private static readonly DateOnly Today = QuotationsTests.Today;
     private const string Auditors = $"{Api}/auditors";
     private const string Firms = $"{Api}/audit-firms";
+    private const string Conduct = $"{Api}/code-of-conduct";
 
     [Fact]
     public async Task Operations_keeps_the_audit_firms()
@@ -53,7 +54,7 @@ public class AuditorsTests(CrmApiFactory factory)
         Assert.False(list.CanCreate);
 
         // An ended firm takes no new auditors.
-        await EnrollmentsTests.AssertFieldAsync(await operations.PostAsync(Auditors, Form(External() with { FirmId = firm.Id })), "FirmId");
+        await EnrollmentsTests.AssertFieldAsync(await operations.PostAsync(Auditors, Form(Contract(firm.Id))), "FirmId");
     }
 
     [Fact]
@@ -73,9 +74,8 @@ public class AuditorsTests(CrmApiFactory factory)
         Assert.Contains(options.Firms, f => f.Id == firm.Id);
         Assert.Contains(options.Companies, c => c.Id == company.Id);
 
-        var good = External() with
+        var good = Contract(firm.Id) with
         {
-            FirmId = firm.Id,
             Conflicts = [new ConflictLine(company.Id, "Worked here until 2024")],
         };
         Assert.Equal(HttpStatusCode.Forbidden, (await admin.PostAsync(Auditors, Form(good))).StatusCode);
@@ -83,6 +83,12 @@ public class AuditorsTests(CrmApiFactory factory)
 
         await EnrollmentsTests.AssertFieldAsync(
             await operations.PostAsync(Auditors, Form(good with { FullName = "", Languages = [], Rate = null })), "FullName", "Languages", "Rate");
+        await EnrollmentsTests.AssertFieldAsync(
+            await operations.PostAsync(Auditors, Form(good with { ContractFrom = null, Cv = [] })), "ContractFrom", "Education");
+        await EnrollmentsTests.AssertFieldAsync(
+            await operations.PostAsync(Auditors, Form(good with { Cv = [Education() with { Year = Today.Year + 1 }] })), "Cv[0].Year");
+        await EnrollmentsTests.AssertFieldAsync(
+            await operations.PostAsync(Auditors, Form(good with { Cv = [Education() with { FileKey = "degree" }] })), "Cv[0].File");
         await EnrollmentsTests.AssertFieldAsync(await operations.PostAsync(Auditors, Form(good with { Pan = null })), "Pan");
         await EnrollmentsTests.AssertFieldAsync(await operations.PostAsync(Auditors, Form(good with { AccountNumber = " " })), "AccountNumber");
         await EnrollmentsTests.AssertFieldAsync(await operations.PostAsync(Auditors, Form(good with { BankName = null })), "BankName");
@@ -93,11 +99,19 @@ public class AuditorsTests(CrmApiFactory factory)
         await EnrollmentsTests.AssertFieldAsync(
             await operations.PostAsync(Auditors, Form(good with { Conflicts = [new ConflictLine(Guid.NewGuid(), "Unknown")] })), "Conflicts[0].CompanyId");
 
-        var withProof = good with { Qualifications = [Line("SMETA") with { FileKey = "proof-0" }, Line("HIGG", daysLeft: 20)] };
-        var created = await (await operations.PostAsync(Auditors, Form(withProof, ("proof-0", "certificate.pdf"), ("idFile", "passport.jpg"))))
+        var withProof = good with
+        {
+            Qualifications = [Line("SMETA") with { FileKey = "proof-0" }, Line("HIGG", daysLeft: 20)],
+            Cv = [Education() with { FileKey = "degree" }],
+        };
+        var created = await (await operations.PostAsync(
+                Auditors, Form(withProof, ("proof-0", "certificate.pdf"), ("idFile", "passport.jpg"), ("degree", "degree.pdf"))))
             .ReadAsync<AuditorResponse>();
         Assert.Equal("Onboarding", created.Status);
         Assert.Equal(firm.Name, created.FirmName);
+        Assert.Equal(("External", "Contract", Today, Today.AddDays(200)), (created.Type, created.Employment, created.ContractFrom!.Value, created.ContractTo!.Value));
+        Assert.Null(created.ConductAcceptedAt);
+        Assert.Equal(("Education", "degree.pdf"), (Assert.Single(created.Cv).Kind, created.Cv[0].FileName));
         Assert.Equal(new OnboardingResponse(false, false, false, true), created.Onboarding);
         Assert.Contains("XXXX", created.Phone);
         Assert.Contains("XXXX", created.Email);
@@ -107,7 +121,7 @@ public class AuditorsTests(CrmApiFactory factory)
         Assert.Equal("XXXXXX821K", created.Terms!.Pan);
         Assert.Equal("passport.jpg", created.Terms.IdFileName);
         Assert.Equal("XXXXXXX3318", created.Bank!.AccountNumber);
-        Assert.Equal(new AuditorRights(true, true, true, false, true), created.Can);
+        Assert.Equal(new AuditorRights(true, true, true, false, true, true), created.Can);
         var url = $"{Auditors}/{created.Id}";
 
         await EnrollmentsTests.AssertFieldAsync(await operations.PostAsync(Auditors, Form(good)), "Email");
@@ -120,7 +134,7 @@ public class AuditorsTests(CrmApiFactory factory)
         Assert.Null(forAdmin.Bank);
         Assert.False(forAdmin.MaySeeBank);
         var forFinance = await (await finance.GetAsync(url)).ReadAsync<AuditorResponse>();
-        Assert.Equal(new AuditorRights(false, false, true, true, false), forFinance.Can);
+        Assert.Equal(new AuditorRights(false, false, true, true, false, false), forFinance.Can);
         var forReviewer = await (await reviewer.GetAsync(url)).ReadAsync<AuditorResponse>();
         Assert.Null(forReviewer.Terms);
         Assert.Null(forReviewer.Bank);
@@ -154,6 +168,7 @@ public class AuditorsTests(CrmApiFactory factory)
             Phone = created.Phone, Email = created.Email, Pan = null, AccountNumber = null, BankName = null, Ifsc = null, BaseCity = "Chennai",
             KycVerified = true, TermsSigned = true, NdaSigned = true,
             Qualifications = [new QualificationLine(proofId, "SMETA", "RSCA-99", Today.AddDays(-10), Today.AddDays(400), null)],
+            Cv = [Education() with { Id = created.Cv[0].Id, Title = "M.Sc Environmental Science" }],
             Conflicts = [],
         };
         var edited = await (await admin.PutAsync(url, Form(edit))).ReadAsync<AuditorResponse>();
@@ -162,12 +177,14 @@ public class AuditorsTests(CrmApiFactory factory)
         Assert.Empty(edited.Conflicts);
         var kept = Assert.Single(edited.Qualifications);
         Assert.Equal(("RSCA-99", "certificate.pdf"), (kept.RegistrationNumber, kept.ProofFileName));
+        Assert.Equal(("M.Sc Environmental Science", "degree.pdf"), (Assert.Single(edited.Cv).Title, edited.Cv[0].FileName));
         Assert.Equal(good.Phone, (await (await admin.PostAsJsonAsync($"{url}/reveal", new RevealRequest("phone", "Checking the edit"))).ReadAsync<RevealResponse>()).Value);
         Assert.Equal("50100223318", (await (await finance.PostAsJsonAsync($"{url}/reveal", new RevealRequest("account", "Checking the edit"))).ReadAsync<RevealResponse>()).Value);
         await EnrollmentsTests.AssertFieldAsync(await admin.PutAsync(url, Form(edit with { Phone = "+91 98XXXXXX99" })), "Phone");
 
         var listed = (await (await reviewer.GetAsync(Auditors)).ReadAsync<AuditorListResponse>()).Items.Single(a => a.Id == created.Id);
-        Assert.Equal(("External", "Active", firm.Name), (listed.Type, listed.Status, listed.FirmName));
+        Assert.Equal(("External", "Contract", "Active", firm.Name), (listed.Type, listed.Employment, listed.Status, listed.FirmName));
+        Assert.False(listed.ConductAccepted);
         var firms = await (await operations.GetAsync(Firms)).ReadAsync<AuditFirmListResponse>();
         Assert.Contains(firms.Items.Single(f => f.Id == firm.Id).Auditors, a => a.Id == created.Id);
     }
@@ -223,6 +240,110 @@ public class AuditorsTests(CrmApiFactory factory)
     }
 
     [Fact]
+    public async Task A_cv_is_kept_entry_by_entry_with_the_audits_done_before_joining()
+    {
+        var (operations, _) = await factory.SignedInAsync(RoleNames.Operations);
+        var (finance, _) = await factory.SignedInAsync(RoleNames.Finance);
+        var created = await (await operations.PostAsync(Auditors, Form(Internal()))).ReadAsync<AuditorResponse>();
+        var url = $"{Auditors}/{created.Id}";
+        var education = Assert.Single(created.Cv);
+        Assert.True(created.Can.SeeHistory);
+
+        var certificate = new CvLine(null, "Certification", "ISO 14001 lead auditor course", "Sample Certification Body", null, "LA-40211", null, Today.AddDays(-900), null, null, null, null);
+        Assert.Equal(HttpStatusCode.Forbidden, (await finance.PostAsync($"{url}/cv", Form(certificate))).StatusCode);
+        await EnrollmentsTests.AssertFieldAsync(
+            await operations.PostAsync($"{url}/cv", Form(certificate with { Title = "", From = null })), "Title", "From");
+        await EnrollmentsTests.AssertFieldAsync(await operations.PostAsync($"{url}/cv", Form(certificate, ("file", "certificate.exe"))), "File");
+
+        var added = await (await operations.PostAsync($"{url}/cv", Form(certificate, ("file", "certificate.pdf")))).ReadAsync<AuditorResponse>();
+        var entry = added.Cv.Single(e => e.Kind == "Certification");
+        Assert.Equal(("LA-40211", "certificate.pdf"), (entry.Reference, entry.FileName));
+        Assert.Equal("application/pdf", (await finance.GetAsync($"{url}/cv/{entry.Id}/file")).Content.Headers.ContentType?.MediaType);
+
+        // The kind of an entry stays what it was, and the certificate is kept when none is sent.
+        var changed = await (await operations.PutAsync(
+                $"{url}/cv/{entry.Id}", Form(certificate with { Kind = "Experience", Title = "ISO 45001 lead auditor course", To = Today.AddDays(200) })))
+            .ReadAsync<AuditorResponse>();
+        var after = changed.Cv.Single(e => e.Id == entry.Id);
+        Assert.Equal(("Certification", "ISO 45001 lead auditor course", "certificate.pdf"), (after.Kind, after.Title, after.FileName));
+
+        Assert.Equal(education.Id, Assert.Single((await (await operations.DeleteAsync($"{url}/cv/{entry.Id}")).ReadAsync<AuditorResponse>()).Cv).Id);
+        Assert.Equal("auditors.cv_not_found", await (await operations.DeleteAsync($"{url}/cv/{entry.Id}")).ReadProblemCodeAsync(HttpStatusCode.NotFound));
+        Assert.Equal("auditors.last_education", await (await operations.DeleteAsync($"{url}/cv/{education.Id}")).ReadProblemCodeAsync(HttpStatusCode.Conflict));
+
+        // Audits done before joining count in the history.
+        await EnrollmentsTests.AssertFieldAsync(
+            await operations.PostAsync($"{url}/past-audits", PastAudit("", "NOPE", Today.AddDays(1), "0", "Chief")), "Client", "ManDays", "Role");
+        await EnrollmentsTests.AssertFieldAsync(
+            await operations.PostAsync($"{url}/past-audits", PastAudit("Sample Apparel, Erode", "NOPE", Today.AddDays(-400), "2", "Team auditor")), "SchemeCode");
+        await EnrollmentsTests.AssertFieldAsync(
+            await operations.PostAsync($"{url}/past-audits", PastAudit("Sample Apparel, Erode", "SMETA", Today.AddDays(1), "2", "Team auditor")), "AuditedOn");
+        var withPast = await (await operations.PostAsync(
+                $"{url}/past-audits", PastAudit("Sample Apparel, Erode", "SMETA", Today.AddDays(-400), "2", "Team auditor", "report.pdf")))
+            .ReadAsync<AuditorResponse>();
+        var past = Assert.Single(withPast.PastAudits);
+        Assert.Equal(("Sample Apparel, Erode", "Sedex SMETA", 2, "Team auditor", "report.pdf"), (past.Client, past.SchemeName, past.ManDays, past.Role, past.ProofFileName));
+        Assert.Equal("application/pdf", (await operations.GetAsync($"{url}/past-audits/{past.Id}/file")).Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task An_auditor_gets_a_login_and_accepts_the_code_of_conduct()
+    {
+        var (operations, _) = await factory.SignedInAsync(RoleNames.Operations);
+        var (admin, _) = await factory.SignedInAsync(RoleNames.Admin);
+        var (sales, _) = await factory.SignedInAsync(RoleNames.Sales);
+        var request = External();
+        var created = await (await operations.PostAsync(Auditors, Form(request))).ReadAsync<AuditorResponse>();
+        Assert.Equal("Freelancer", created.Employment);
+
+        // The email of any user is taken, not only that of another auditor.
+        var colleague = await factory.CreateUserAsync(RoleNames.Sales);
+        await EnrollmentsTests.AssertFieldAsync(await operations.PostAsync(Auditors, Form(Internal() with { Email = colleague.Email })), "Email");
+
+        // The office sees who has accepted. Sales has no part in the pool.
+        Assert.Equal(HttpStatusCode.Forbidden, (await sales.GetAsync(Conduct)).StatusCode);
+        var forOffice = await (await operations.GetAsync(Conduct)).ReadAsync<ConductResponse>();
+        Assert.NotEmpty(forOffice.Sections);
+        Assert.Null(forOffice.Mine);
+        Assert.Equal((false, true), (forOffice.CanPublish, forOffice.CanRemind));
+        Assert.Null(forOffice.Acceptances.Single(a => a.AuditorId == created.Id).AcceptedAt);
+        Assert.True((await (await operations.PostAsync($"{Conduct}/remind", null)).ReadAsync<ReminderResponse>()).Auditors >= 1);
+
+        // The login was made with the auditor, waiting for its invitation.
+        await factory.ActivateAsync(request.Email!);
+        var auditor = await factory.SignedInAsAsync(request.Email!);
+        var mine = await (await auditor.GetAsync(Conduct)).ReadAsync<ConductResponse>();
+        Assert.Empty(mine.Acceptances);
+        Assert.Equal((created.Id, "Freelancer"), (mine.Mine!.AuditorId, mine.Mine.Employment));
+        Assert.Null(mine.Mine.AcceptedAt);
+        Assert.Equal((false, false), (mine.CanPublish, mine.CanRemind));
+        Assert.Equal(HttpStatusCode.Forbidden, (await auditor.PostAsync($"{Conduct}/remind", null)).StatusCode);
+
+        await EnrollmentsTests.AssertFieldAsync(await auditor.PostAsJsonAsync($"{Conduct}/accept", new AcceptConductRequest(" ", false)), "FullName", "Agreed");
+        await EnrollmentsTests.AssertFieldAsync(await auditor.PostAsJsonAsync($"{Conduct}/accept", new AcceptConductRequest("Someone Else", true)), "FullName");
+        var accepted = await (await auditor.PostAsJsonAsync($"{Conduct}/accept", new AcceptConductRequest(request.FullName!.ToUpperInvariant(), true)))
+            .ReadAsync<ConductResponse>();
+        Assert.NotNull(accepted.Mine!.AcceptedAt);
+        Assert.NotNull((await (await operations.GetAsync($"{Auditors}/{created.Id}")).ReadAsync<AuditorResponse>()).ConductAcceptedAt);
+        Assert.Equal("conduct.not_an_auditor", await (await operations.PostAsJsonAsync($"{Conduct}/accept", new AcceptConductRequest("Me", true))).ReadProblemCodeAsync(HttpStatusCode.Forbidden));
+
+        // A new version asks everyone again. Only an administrator publishes one.
+        var next = new PublishConductRequest($"T-{Guid.NewGuid():N}"[..12], [new ConductSectionLine("Independence", "Declare any tie to a client.")]);
+        Assert.Equal(HttpStatusCode.Forbidden, (await operations.PostAsJsonAsync(Conduct, next)).StatusCode);
+        await EnrollmentsTests.AssertFieldAsync(
+            await admin.PostAsJsonAsync(Conduct, new PublishConductRequest("", [new ConductSectionLine("", "")])), "Version", "Sections[0].Heading", "Sections[0].Text");
+        await EnrollmentsTests.AssertFieldAsync(await admin.PostAsJsonAsync(Conduct, next with { Version = forOffice.Version }), "Version");
+        var published = await (await admin.PostAsJsonAsync(Conduct, next)).ReadAsync<ConductResponse>();
+        Assert.Equal((next.Version, Today, true), (published.Version, published.InForceFrom, published.CanPublish));
+        Assert.All(published.Acceptances, a => Assert.Null(a.AcceptedAt));
+        Assert.Null((await (await auditor.GetAsync(Conduct)).ReadAsync<ConductResponse>()).Mine!.AcceptedAt);
+
+        // Ending the engagement ends the login.
+        (await operations.PostAsJsonAsync($"{Auditors}/{created.Id}/end", new ReasonRequest("Contract not renewed"))).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await auditor.GetAsync(Conduct)).StatusCode);
+    }
+
+    [Fact]
     public async Task An_auditor_signing_in_sees_no_one_in_the_pool_yet()
     {
         var (operations, _) = await factory.SignedInAsync(RoleNames.Operations);
@@ -243,16 +364,35 @@ public class AuditorsTests(CrmApiFactory factory)
     private static QualificationLine Line(string scheme, int daysLeft = 400) =>
         new(null, scheme, $"REG-{Random.Shared.Next(10000, 99999)}", Today.AddDays(daysLeft - 730), Today.AddDays(daysLeft), null);
 
-    private static AuditorRequest External() => new(
-        "Anitha Joseph", "External", null, "Erode", "+91 98840 31507", Unique("anitha"), ["English", "Tamil"], ["South India"],
-        [Line("SMETA")], "PerDay", 9000, Today, Today.AddDays(365), "AABCN4821K", false, false, false, "Sample Bank", "SMPL0001184", "50100223318", []);
+    private static CvLine Education() =>
+        new(null, "Education", "B.Tech Textile Technology", "Sample University, Erode", "Bachelor\u2019s degree", "72%", Today.Year - 9, null, null, null, null, null);
 
-    private static AuditorRequest Internal() => new(
-        "Vignesh Kumar", "Internal", null, "Coimbatore", "+91 98840 31536", Unique("vignesh"), ["English", "Tamil", "Hindi"], ["South India"],
-        [Line("SMETA")], null, 6200, null, null, null, false, false, false, null, null, null, []);
+    /// <summary>Signs in as the auditor behind the request and accepts the code of conduct, as they would at their first sign-in.</summary>
+    internal static async Task AcceptConductAsync(CrmApiFactory factory, AuditorRequest request)
+    {
+        await factory.ActivateAsync(request.Email!);
+        var auditor = await factory.SignedInAsAsync(request.Email!);
+        (await auditor.PostAsJsonAsync($"{Conduct}/accept", new AcceptConductRequest(request.FullName, true)))
+            .EnsureSuccessStatusCode();
+    }
 
-    private static MultipartFormDataContent Form(AuditorRequest request, params (string Key, string FileName)[] files) =>
+    internal static AuditorRequest Contract(Guid firmId) =>
+        External() with { Employment = "Contract", FirmId = firmId, ContractFrom = Today, ContractTo = Today.AddDays(200) };
+
+    internal static AuditorRequest External() => new(
+        "Anitha Joseph", "Freelancer", null, null, null, "Erode", "+91 98840 31507", Unique("anitha"), ["English", "Tamil"], ["South India"],
+        [Line("SMETA")], [Education()], "PerDay", 9000, Today, Today.AddDays(365), "AABCN4821K", false, false, false, "Sample Bank", "SMPL0001184", "50100223318", []);
+
+    internal static AuditorRequest Internal() => new(
+        "Vignesh Kumar", "FullTime", null, null, null, "Coimbatore", "+91 98840 31536", Unique("vignesh"), ["English", "Tamil", "Hindi"], ["South India"],
+        [Line("SMETA")], [Education()], null, 6200, null, null, null, false, false, false, null, null, null, []);
+
+    internal static MultipartFormDataContent Form(object request, params (string Key, string FileName)[] files) =>
         EnrollmentsTests.Form(request, files);
+
+    private static MultipartFormDataContent PastAudit(
+        string client, string scheme, DateOnly on, string manDays, string role, string? fileName = null) => Fields(
+        fileName, ("client", client), ("schemeCode", scheme), ("auditedOn", on.ToString("yyyy-MM-dd")), ("manDays", manDays), ("role", role));
 
     private static MultipartFormDataContent Fields(string? fileName, params (string Name, string? Value)[] fields)
     {

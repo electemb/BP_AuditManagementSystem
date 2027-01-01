@@ -35,10 +35,6 @@ public sealed record EnrollmentApplicationRequest(
     string? ScopeNotes,
     bool SaveAsDraft = false);
 
-/// <param name="Source">Lead, ExistingClient or ClientLink.</param>
-public sealed record EnrollmentUpdateRequest(
-    Guid FacilityId, string SchemeCode, Guid PayingCompanyId, Guid? OwnerId, string Source, string? ScopeNotes);
-
 /// <param name="Status">Draft, Submitted, UnderResearch, OnHold, Approved or Rejected.</param>
 /// <param name="IsLocked">Research has started, so the facility, scheme and paying party are fixed.</param>
 public sealed record EnrollmentListItem(

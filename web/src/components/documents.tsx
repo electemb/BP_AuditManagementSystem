@@ -1,4 +1,3 @@
-import Image from "next/image";
 import type { ReactNode } from "react";
 import type { AgreementStatus, AgreementTerms, BankAccount, DocumentParties, FeeLine, Payment, QuotationAmounts, QuotationTax } from "@/lib/client-types";
 import { amountInWords, formatDate, moneyIn } from "@/lib/format";
@@ -15,7 +14,8 @@ function DocumentTop({ title, number, parties, rows }: { title: string; number: 
   return (
     <div className="top2" style={{ flexWrap: "nowrap" }}>
       <div className="row top" style={{ flex: 1, minWidth: 0 }}>
-        <Image src="/logo-full.png" alt="" width={560} height={403} style={{ width: 118, height: "auto", flex: "none", marginRight: 8 }} />
+        {/* eslint-disable-next-line @next/next/no-img-element -- the organisation's own logo, served by this application */}
+        <img src="/branding/logo" alt="" style={{ maxWidth: 118, maxHeight: 86, objectFit: "contain", flex: "none", marginRight: 8 }} />
         <div>
           <b style={{ fontSize: 16 }}>{organisation.name}</b>
           <br />

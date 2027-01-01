@@ -142,22 +142,6 @@ public sealed class KycService(
         return content;
     }
 
-    public async Task<Result> DeleteAsync(Guid companyId, Guid documentId, ReasonRequest request, CancellationToken cancellationToken)
-    {
-        var (company, document, error) = await FindAsync(companyId, documentId, cancellationToken);
-        if (error is not null)
-        {
-            return error;
-        }
-
-        company!.RemoveKycDocument(documentId);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        await files.DeleteAsync(document!.FileId, cancellationToken);
-        await audit.WriteAsync(
-            new AuditRecord("Delete", EntityType, Name(document, company), documentId, Reason: request.Reason.Trim()), cancellationToken);
-        return Result.Success();
-    }
-
     internal static KycDocumentResponse ToResponse(KycDocument document, IReadOnlyDictionary<Guid, string> names, DateOnly today) => new(
         document.Id, document.Type, document.FileName, Mask(document), document.IssuedOn, document.ExpiresOn,
         document.VerifiedBy is { } by ? names.GetValueOrDefault(by) : null, document.VerifiedAt, document.StatusOn(today).ToString());

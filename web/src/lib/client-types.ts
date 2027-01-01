@@ -247,7 +247,6 @@ export type ClientOptions = {
 export type ClientRights = {
   create: boolean;
   update: boolean;
-  remove: boolean;
   verifyKyc: boolean;
   /** May start an enrollment. On the lead screens this is a different permission from creating leads. */
   enroll: boolean;
@@ -267,6 +266,9 @@ export type QuotationTax = { treatment: TaxTreatment; ratePercent: number };
 export type FeeLine = { item: string; quantity: number; rate: number };
 
 export type BusinessProfile = {
+  appName: string;
+  /** Null while the built-in logo is in use. */
+  logoFileName: string | null;
   tradingName: string;
   legalName: string;
   gstin: string;

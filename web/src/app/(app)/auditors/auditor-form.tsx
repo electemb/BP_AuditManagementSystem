@@ -6,30 +6,91 @@ import { Check, FileInput, LineFile, Lines, MultiSelect, RadioCards, Section, Se
 import { useToast } from "@/components/overlay";
 import { StepForm } from "@/components/step-form";
 import { Note, PageHead } from "@/components/ui";
-import type { Auditor, AuditorOptions } from "@/lib/auditor-types";
+import type { Auditor, AuditorOptions, CvKind } from "@/lib/auditor-types";
 import { saveAuditor } from "./actions";
 import {
+  CV,
+  EMPLOYMENT_OPTIONS,
   FEE_LABELS,
   FILE_HELP,
   STEPS,
   auditorFormData,
   auditorValues,
+  blankCv,
   blankQualification,
   checkStep,
+  cvErrors,
   stepOf,
   type AuditorValues,
   type ConflictRow,
+  type CvRow,
   type QualificationRow,
 } from "./auditor-model";
 
-/** Adds an auditor or changes one: profile, qualifications, terms and KYC, conflicts (SRS FR-ADR-01 to 05). */
+/** The columns of one part of the CV, built from what that part uses. */
+function cvColumns(kind: CvKind, levels: string[], thisYear: number): LineColumn<CvRow>[] {
+  const columns: LineColumn<CvRow>[] = CV[kind].fields.map((field) => ({
+    key: field.key,
+    label: field.label,
+    required: Boolean(field.required),
+    width: field.width,
+    cell: (row, set, label, invalid) => {
+      const shared = { "aria-label": label, "aria-invalid": invalid || undefined, value: row[field.key] };
+      const change = (value: string) => set({ [field.key]: value });
+      if (field.input === "select") {
+        return (
+          <select className="in" {...shared} onChange={(event) => change(event.target.value)}>
+            <option value="">Select</option>
+            {levels.map((level) => (
+              <option key={level} value={level}>
+                {level}
+              </option>
+            ))}
+          </select>
+        );
+      }
+      if (field.input === "date") {
+        return <input className="in num" type="date" {...shared} onChange={(event) => change(event.target.value)} />;
+      }
+      if (field.input === "year" || field.input === "number") {
+        return (
+          <input
+            className="in num"
+            inputMode={field.input === "year" ? "numeric" : "decimal"}
+            autoComplete="off"
+            placeholder={field.input === "year" ? String(thisYear - 5) : undefined}
+            {...shared}
+            onChange={(event) => change(event.target.value)}
+          />
+        );
+      }
+      return <input className="in" autoComplete="off" {...shared} onChange={(event) => change(event.target.value)} />;
+    },
+  }));
+  columns.push({
+    key: "file",
+    label: CV[kind].fileLabel,
+    width: "20%",
+    cell: (row, set, label, invalid) => (
+      <div>
+        <LineFile file={row.file} label={label} invalid={invalid} onPick={(file) => set({ file })} />
+        {row.fileName && !row.file ? <small className="muted">On file: {row.fileName}</small> : null}
+      </div>
+    ),
+  });
+  return columns;
+}
+
+/** Adds an auditor or changes one: profile, education and training, professional record, terms and KYC, conflicts (SRS FR-ADR-01 to 05). */
 export function AuditorForm({ auditor, options }: { auditor?: Auditor; options: AuditorOptions }) {
   const router = useRouter();
   const toast = useToast();
   const [step, setStep] = useState(0);
   const form = useFormModel<AuditorValues>(auditorValues(auditor, options));
   const { values } = form;
-  const external = values.type === "External";
+  const external = values.employment !== "FullTime";
+  const contract = values.employment === "Contract";
+  const thisYear = Number(options.today.slice(0, 4));
   const back = auditor ? `/auditors/${auditor.id}` : "/auditors";
 
   // Someone who may change the record but not see bank details leaves those on file alone.
@@ -41,7 +102,7 @@ export function AuditorForm({ auditor, options }: { auditor?: Auditor; options: 
   const onFile = { pan: panOnFile, account: bankOnFile };
 
   const check = (index: number, current: AuditorValues) => {
-    const errors = checkStep(index, current, onFile);
+    const errors = checkStep(index, current, onFile, thisYear);
     if (keepsBank) for (const key of ["bankName", "ifsc", "accountNumber"]) delete errors[key];
     return errors;
   };
@@ -62,10 +123,12 @@ export function AuditorForm({ auditor, options }: { auditor?: Auditor; options: 
     form.submit(
       async (current) => {
         const result = await saveAuditor(auditor?.id ?? null, auditorFormData(current));
-        // Show a mistake the server found on the step it belongs to.
-        const fields = result.ok ? [] : Object.keys(result.fieldErrors ?? {});
+        if (result.ok || !result.fieldErrors) return result;
+        // Show a mistake the server found on the row and the step it belongs to.
+        const fieldErrors = cvErrors(result.fieldErrors, current);
+        const fields = Object.keys(fieldErrors);
         if (fields.length) setStep(Math.min(...fields.map(stepOf)));
-        return result;
+        return { ...result, fieldErrors };
       },
       (message, id) => {
         toast(message);
@@ -137,6 +200,18 @@ export function AuditorForm({ auditor, options }: { auditor?: Auditor; options: 
     },
   ];
 
+  const cvSection = (kind: CvKind, description?: string) => (
+    <Section title={CV[kind].title} description={description}>
+      <Lines<AuditorValues, CvRow>
+        form={form}
+        name={CV[kind].list}
+        columns={cvColumns(kind, options.educationLevels, thisYear)}
+        addLabel={CV[kind].add}
+        blank={blankCv}
+      />
+    </Section>
+  );
+
   const conflictColumns: LineColumn<ConflictRow>[] = [
     {
       key: "companyId",
@@ -173,42 +248,49 @@ export function AuditorForm({ auditor, options }: { auditor?: Auditor; options: 
       <StepForm form={form} steps={STEPS} step={step} onStep={setStep} check={check} submitLabel={auditor ? "Save changes" : "Add auditor"} onCancel={() => router.push(back)} onSubmit={submit}>
         {step === 0 ? (
           <>
-            <Section title="Engagement">
-              <RadioCards
-                form={form}
-                name="type"
-                label="Engagement type"
-                options={[
-                  { value: "Internal", label: "Internal", sub: "Employee of the consultancy" },
-                  { value: "External", label: "External", sub: "Freelance or from an audit firm" },
-                ]}
-              />
-              {external ? (
-                <SelectInput
-                  form={form}
-                  name="firmId"
-                  label="Audit firm"
-                  placeholder="Freelance, no firm"
-                  options={firms.map((firm) => ({ value: firm.id, label: `${firm.name}, ${firm.city}` }))}
-                />
+            <Section title="Employment type">
+              <RadioCards form={form} name="employment" label="Employment type" options={EMPLOYMENT_OPTIONS} />
+              {contract ? (
+                <>
+                  <SelectInput
+                    form={form}
+                    name="firmId"
+                    label="Audit firm"
+                    span={12}
+                    placeholder="Direct contract, no firm"
+                    options={firms.map((firm) => ({ value: firm.id, label: `${firm.name}, ${firm.city}` }))}
+                  />
+                  <TextInput form={form} name="contractFrom" type="date" label="Contract from" required />
+                  <TextInput form={form} name="contractTo" type="date" label="Contract to" required min={values.contractFrom || undefined} />
+                </>
               ) : null}
             </Section>
             <Section title="Personal details">
               <TextInput form={form} name="fullName" label="Full name" required />
               <SelectInput form={form} name="baseCity" label="Base city" required options={options.cities} hint="Distance to facilities is measured from here" />
               <TextInput form={form} name="phone" type="tel" label="Mobile number" required placeholder="+91 98765 43210" />
-              <TextInput form={form} name="email" type="email" label="Email" required />
+              <TextInput form={form} name="email" type="email" label="Email" required hint="Used for the auditor login and project mails" />
               <MultiSelect form={form} name="languages" label="Languages" required span={6} options={options.languages} />
               <MultiSelect form={form} name="regions" label="Regions covered" required span={6} options={options.regions} />
             </Section>
           </>
         ) : null}
         {step === 1 ? (
-          <Section title="Scheme qualifications" description="An auditor is offered work only on schemes where the qualification covers the audit date.">
-            <Lines<AuditorValues, QualificationRow> form={form} name="qualifications" columns={qualificationColumns} addLabel="Add qualification" blank={blankQualification} />
-          </Section>
+          <>
+            {cvSection("Education", "Highest qualification first.")}
+            {cvSection("Training", "Courses, workshops and refresher training.")}
+          </>
         ) : null}
         {step === 2 ? (
+          <>
+            <Section title="Scheme qualifications" description="An auditor is offered work only on schemes where the qualification covers the audit date.">
+              <Lines<AuditorValues, QualificationRow> form={form} name="qualifications" columns={qualificationColumns} addLabel="Add qualification" blank={blankQualification} />
+            </Section>
+            {cvSection("Certification")}
+            {cvSection("Experience")}
+          </>
+        ) : null}
+        {step === 3 ? (
           <>
             <Section title="Fee">
               {external ? (
@@ -239,7 +321,7 @@ export function AuditorForm({ auditor, options }: { auditor?: Auditor; options: 
             </Section>
             {external ? (
               <>
-                <Section title="Onboarding documents" description="No offers can be sent until all four are complete.">
+                <Section title="Onboarding documents" description="No offers can be sent until all of these are complete.">
                   {keepsPan ? null : (
                     <TextInput
                       form={form}
@@ -254,6 +336,9 @@ export function AuditorForm({ auditor, options }: { auditor?: Auditor; options: 
                   <Check form={form} name="kycVerified" label="KYC verified" switchLook />
                   <Check form={form} name="termsSigned" label="Terms signed" switchLook />
                   <Check form={form} name="ndaSigned" label="Confidentiality agreement signed" switchLook />
+                  <div className="f s12">
+                    <Note>The auditor accepts the code of conduct at their first sign-in.</Note>
+                  </div>
                 </Section>
                 <Section title="Bank details">
                   {keepsBank ? (
@@ -279,14 +364,14 @@ export function AuditorForm({ auditor, options }: { auditor?: Auditor; options: 
             ) : (
               <Section title="Onboarding documents">
                 <div className="f s12">
-                  <Note>Employees need no KYC, terms or bank details here.</Note>
+                  <Note>Full-time auditors need no KYC, terms or bank details here. The auditor accepts the code of conduct at their first sign-in.</Note>
                 </div>
               </Section>
             )}
           </>
         ) : null}
-        {step === 3 ? (
-          <Section title="Conflicts of interest" description="Companies this auditor must not audit.">
+        {step === 4 ? (
+          <Section title="Conflicts of interest" description="Companies this auditor must not audit. Auditors can also declare these themselves.">
             <Lines<AuditorValues, ConflictRow>
               form={form}
               name="conflicts"

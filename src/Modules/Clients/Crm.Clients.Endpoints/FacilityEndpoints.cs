@@ -31,9 +31,5 @@ internal static class FacilityEndpoints
                 (await service.UpdateAsync(id, request, ct)).ToHttp())
             .Validate<FacilityRequest>()
             .RequirePermission(Permissions.Enrollment.Update);
-
-        facilities.MapDelete("/{id:guid}", async (Guid id, FacilityService service, CancellationToken ct) =>
-                (await service.DeleteAsync(id, ct)).ToHttp())
-            .RequirePermission(Permissions.Enrollment.Delete);
     }
 }

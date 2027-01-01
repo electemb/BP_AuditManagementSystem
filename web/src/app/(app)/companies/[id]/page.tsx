@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { Empty, LinkButton, NoAccess, Note, PageSkeleton } from "@/components/ui";
 import { authedApi } from "@/lib/api";
 import { PERMISSIONS, can, getProfile } from "@/lib/auth";
-import type { Company, CompanyListItem, EnrollmentListItem } from "@/lib/client-types";
+import type { Company, EnrollmentListItem } from "@/lib/client-types";
 import { clientRights, getClientOptions } from "@/lib/clients";
 import { CompanyScreen } from "./company-screen";
 
@@ -16,10 +16,9 @@ async function CompanyContent({ params }: { params: Promise<{ id: string }> }) {
     return <NoAccess />;
   }
 
-  const [company, enrollments, companies, options] = await Promise.all([
+  const [company, enrollments, options] = await Promise.all([
     authedApi<Company>(`/companies/${encodeURIComponent(id)}`),
     authedApi<EnrollmentListItem[]>(`/enrollments?companyId=${encodeURIComponent(id)}`),
-    authedApi<CompanyListItem[]>("/companies"),
     getClientOptions(),
   ]);
   if (!company.ok) {
@@ -34,15 +33,7 @@ async function CompanyContent({ params }: { params: Promise<{ id: string }> }) {
     );
   }
 
-  return (
-    <CompanyScreen
-      company={company.data}
-      enrollments={enrollments.ok ? enrollments.data : []}
-      companies={companies.ok ? companies.data : []}
-      options={options}
-      rights={clientRights(profile)}
-    />
-  );
+  return <CompanyScreen company={company.data} enrollments={enrollments.ok ? enrollments.data : []} options={options} rights={clientRights(profile)} />;
 }
 
 export default function CompanyPage(props: { params: Promise<{ id: string }> }) {

@@ -3,8 +3,8 @@ import { Suspense } from "react";
 import { Empty, LinkButton, NoAccess, Note, PageSkeleton } from "@/components/ui";
 import { authedApi } from "@/lib/api";
 import { PERMISSIONS, can, getProfile } from "@/lib/auth";
-import type { CompanyListItem, Enrollment, Facility } from "@/lib/client-types";
-import { clientRights, getClientOptions } from "@/lib/clients";
+import type { Enrollment } from "@/lib/client-types";
+import { clientRights } from "@/lib/clients";
 import { EnrollmentScreen } from "./enrollment-screen";
 
 export const metadata: Metadata = { title: "Enrollment" };
@@ -16,12 +16,7 @@ async function EnrollmentContent({ params }: { params: Promise<{ id: string }> }
     return <NoAccess />;
   }
 
-  const [enrollment, companies, facilities, options] = await Promise.all([
-    authedApi<Enrollment>(`/enrollments/${encodeURIComponent(id)}`),
-    authedApi<CompanyListItem[]>("/companies"),
-    authedApi<Facility[]>("/facilities"),
-    getClientOptions(),
-  ]);
+  const enrollment = await authedApi<Enrollment>(`/enrollments/${encodeURIComponent(id)}`);
   if (!enrollment.ok) {
     return enrollment.problem.status === 404 || enrollment.problem.status === 400 ? (
       <div className="pn">
@@ -34,14 +29,7 @@ async function EnrollmentContent({ params }: { params: Promise<{ id: string }> }
     );
   }
 
-  return (
-    <EnrollmentScreen
-      enrollment={enrollment.data}
-      options={options}
-      lookups={{ companies: companies.ok ? companies.data : [], facilities: facilities.ok ? facilities.data : [] }}
-      rights={clientRights(profile)}
-    />
-  );
+  return <EnrollmentScreen enrollment={enrollment.data} rights={clientRights(profile)} />;
 }
 
 export default function EnrollmentPage(props: { params: Promise<{ id: string }> }) {

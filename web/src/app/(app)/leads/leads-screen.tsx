@@ -48,7 +48,7 @@ export function LeadsScreen({ leads, options, rights }: { leads: Lead[]; options
       icon: "file-pen-line",
       onSelect: () => router.push(`/enrollments/new?lead=${lead.id}`),
     },
-    rights.remove && { label: "Delete lead", icon: "trash-2", danger: true, onSelect: () => setDialog({ kind: "delete", lead }) },
+    rights.update && { label: "Delete lead", icon: "trash-2", danger: true, onSelect: () => setDialog({ kind: "delete", lead }) },
   ];
 
   return (

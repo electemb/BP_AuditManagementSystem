@@ -41,11 +41,6 @@ internal static class EnrollmentEndpoints
             .WithMetadata(new RequestSizeLimitAttribute(MaxApplicationBytes))
             .WithSummary("Create an enrollment as multipart form data: a JSON part named payload, and one file part per document row.");
 
-        enrollments.MapPut("/{id:guid}", async (Guid id, EnrollmentUpdateRequest request, EnrollmentService service, CancellationToken ct) =>
-                (await service.UpdateAsync(id, request, ct)).ToHttp())
-            .Validate<EnrollmentUpdateRequest>()
-            .RequirePermission(Permissions.Enrollment.Update);
-
         enrollments.MapPost("/{id:guid}/submit", async (Guid id, EnrollmentService service, CancellationToken ct) =>
                 (await service.SubmitAsync(id, ct)).ToHttp())
             .RequirePermission(Permissions.Enrollment.Update);
@@ -58,11 +53,6 @@ internal static class EnrollmentEndpoints
         enrollments.MapPost("/{id:guid}/resume", async (Guid id, EnrollmentService service, CancellationToken ct) =>
                 (await service.ResumeAsync(id, ct)).ToHttp())
             .RequirePermission(Permissions.Enrollment.Update);
-
-        enrollments.MapDelete("/{id:guid}", async (Guid id, EnrollmentService service, CancellationToken ct) =>
-                (await service.DeleteAsync(id, ct)).ToHttp())
-            .RequirePermission(Permissions.Enrollment.Delete)
-            .WithSummary("Delete an enrollment that research has not started on.");
 
         api.MapPost("/enrollment-links", async (CreateEnrollmentLinkRequest request, EnrollmentLinkService service, CancellationToken ct) =>
                 (await service.CreateAsync(request, ct)).ToHttp())

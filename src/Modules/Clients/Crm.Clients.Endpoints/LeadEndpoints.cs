@@ -34,7 +34,7 @@ internal static class LeadEndpoints
 
         leads.MapDelete("/{id:guid}", async (Guid id, LeadService service, CancellationToken ct) =>
                 (await service.DeleteAsync(id, ct)).ToHttp())
-            .RequirePermission(Permissions.Leads.Delete)
+            .RequirePermission(Permissions.Leads.Update)
             .WithSummary("Delete a lead and its activity. This cannot be undone.");
 
         leads.MapPost("/{id:guid}/activities", async (Guid id, LogActivityRequest request, LeadService service, CancellationToken ct) =>

@@ -154,7 +154,7 @@ Rules the code enforces:
 - Once research starts, the facility, scheme and paying party are fixed. On hold returns to the status it had before.
 - One facility can have only one open enrollment for a scheme.
 - A client in the EU data region can be enrolled only if its agreement allows transfer outside the EU (NFR-PII-07). The client link refuses EU countries.
-- Deleting an enrollment returns its lead to Qualified. A company or facility with enrollments cannot be deleted.
+- Nothing here is deleted: an enrollment is put on hold or closed by research, and companies, contacts, KYC documents and facilities are edited or replaced.
 - The public form is limited to 30 requests a minute for each address (`RateLimiting:PublicFormPermitsPerMinute`).
 
 Still to do here: sending the link by email, telling Operations about a new application, withdrawal of consent and the rest of the consent register (section 4.4), and the source `App` for the customer app.
@@ -185,7 +185,7 @@ Built inside the Clients module (schema `crm`, namespace `Commercial`), because 
 
 | Entity | Purpose | Key fields | Links to | Status |
 |---|---|---|---|---|
-| `business_profile` | The consultancy's own details printed on documents, and the commercial defaults. One row | trading_name, legal_name, gstin, pan, state, phone, email, address, advance_percent, discount_limit_percent, gst_rate_percent, sac_code, lut_number, updated_by | | Built |
+| `business_profile` | The consultancy's own details printed on documents, and the commercial defaults. One row | app_name (shown in the menu, sign-in page and browser tab), logo_file_id, logo_file_name, trading_name, legal_name, gstin, pan, state, phone, email, address, advance_percent, discount_limit_percent, gst_rate_percent, sac_code, lut_number, updated_by | | Built |
 | `rate_cards` | Prices for a scheme, region and period | scheme_code, region (India / International), currency, day_rate, report_fee, lodging_per_night, portal_fee, valid_from, valid_to | portals.schemes | Built |
 | `rate_card_bands` | Man-days for a facility size | rate_card_id, workers_up_to, man_days | rate_cards | Built |
 | `quotations` | The offer to a client. Holds the current revision | number (`QT-<financial year>-NNN`), enrollment_id, company_id, facility_id, scheme_code, currency, tax_treatment (Export / IntraState / InterState), tax_rate_percent, owner_id, revision, quoted_on, valid_until, status (Draft / Sent / Negotiation / Accepted / Rejected), discount_percent, discount_reason, discount_approval (NotNeeded / Needed / Approved), discount_approved_by, sent_at, sent_channel, sent_to, sent_message, rejected_reason, accepted_on | enrollments, companies, facilities | Built |
@@ -208,7 +208,7 @@ Rules the code enforces:
 - The signing link is stored only as a hash, lasts 30 days, and a new link cancels the old one. The client types their name and confirms authority; the time, IP address and browser are recorded. The link keeps showing the signed agreement afterwards.
 - The signed-copy route needs the signed file and the date on it.
 - Revising or rejecting a quotation withdraws an agreement that is still waiting for the client. A signed agreement locks the quotation.
-- Only a Draft quotation can be deleted (`quotation.delete`, held by Sales).
+- Only a Draft quotation can be discarded, by someone who may edit quotations (`quotation.update`). There is no delete permission.
 
 Still to do here: sending the quotation and the signing link by email or WhatsApp (today "Send" only records it), PDF files (documents print from the browser), creating the audit and the proforma invoice when the agreement is signed (scheduling and billing), an e-sign provider if one is wanted, editable agreement wording, and a configurable travel amount and dollar rate.
 
@@ -252,40 +252,63 @@ Built as its own module (`src/Modules/Auditors`, schema `auditors`). It reads co
 | Entity | Purpose | Key fields | Status |
 |---|---|---|---|
 | `audit_firms` | A firm that supplies external auditors | name, city, tax_id, contact_name, phone, email, status (Active / Ended), contract_from, contract_to, contract_file_id, contract_file_name | Built |
-| `auditors` | A person who can be allocated. Holds the fee, onboarding and bank details of an external auditor in the same row | user_id (reserved, not used yet), full_name, type (Internal / External), firm_id, base_city, latitude, longitude, phone 👁, email 👁 (unique), languages, regions, status (Onboarding / Active / Ended), fee_basis (PerDay / PerAudit), rate, rate_valid_from, rate_valid_to, protected_pan 🔒, pan_tail, id_file_id, id_file_name, kyc_verified, terms_signed, nda_signed, bank_name, ifsc, protected_account_number 🔒, account_tail, account_length, joined_on, ended_on, end_reason | Built |
+| `auditors` | A person who can be allocated. Holds the fee, onboarding and bank details of an external auditor in the same row | user_id (the auditor's login), full_name, employment (FullTime / Freelancer / Contract; full time is internal, the others external), firm_id (contract only), contract_from, contract_to, conduct_version, conduct_accepted_at, base_city, latitude, longitude, phone 👁, email 👁 (unique), languages, regions, status (Onboarding / Active / Ended), fee_basis (PerDay / PerAudit), rate, rate_valid_from, rate_valid_to, protected_pan 🔒, pan_tail, id_file_id, id_file_name, kyc_verified, terms_signed, nda_signed, bank_name, ifsc, protected_account_number 🔒, account_tail, account_length, joined_on, ended_on, end_reason | Built |
 | `qualifications` | Approval to audit a scheme | auditor_id, scheme_code, registration_number, valid_from, valid_to, proof_file_id, proof_file_name | Built |
+| `cv_entries` | One line of the auditor's CV | auditor_id, kind (Education / Training / Certification / Experience), title, organisation, level, reference, year, from, to, hours, notes, file_id, file_name | Built |
+| `past_audits` | An audit done before joining, for the audit history | auditor_id, client, scheme_code, audited_on, man_days, role (Lead auditor / Team auditor / Observer), proof_file_id, proof_file_name | Built |
+| `codes_of_conduct` | Each published version of the code of conduct | version (unique), sections (heading and text), in_force_from, published_by | Built |
 | `conflict_declarations` | A company the auditor must not audit | auditor_id, company_id, reason, declared_on | Built |
 | `availability_periods` | Leave, or days an external auditor has said they can work | auditor_id, kind (Leave / Available), label (the type of leave), from, to | Built |
 | `auditor_application` | A person applying to join the pool through the app or website | applicant name 👁, email 👁, phone 👁, schemes, documents, status (Submitted / UnderReview / Approved / Rejected), reviewed_by | Later |
 
 Rules in the code:
 
-- An employee is Active as soon as they are added. An external auditor stays in Onboarding until four things are true: KYC verified, terms signed, confidentiality agreement signed and bank details on file. The last step to complete makes them Active. No offer may go to anyone who is not Active.
-- An external auditor needs a fee basis, a rate, a PAN and bank details. An employee has a man-day cost only, and any firm, PAN, ID document and bank details are dropped if the type is changed to Internal.
+- A full-time auditor is Active as soon as they are added. An external auditor (freelancer or contract) stays in Onboarding until four things are true: KYC verified, terms signed, confidentiality agreement signed and bank details on file. The last step to complete makes them Active. No offer may go to anyone who is not Active.
+- An external auditor needs a fee basis, a rate, a PAN and bank details. An employee has a man-day cost only, and any firm, PAN, ID document and bank details are dropped if the employment is changed to full time. A contract auditor needs a contract period and may belong to a firm.
+- A CV needs at least one education entry, and the last one cannot be removed. A year cannot be in the future.
+- Saving an auditor creates or updates their login in Identity (`IAuditorLogins`): an Invited user with the Internal or External Auditor role, whose email must not belong to another user. No invitation goes out until an Admin sends it from Users. Ending the engagement ends the login.
+- The code of conduct in force is the latest version. An auditor accepts it by typing their name as it is on record; the version and time are kept on the auditor. Publishing a version needs `admin.settings.manage` and a new version number, and makes every acceptance pending again. Version 1.0 is seeded with draft wording.
 - A qualification added on its own needs its proof document. In the add-auditor form the proof is optional, as in the prototype. An auditor may hold more than one for a scheme, for example a renewal. Its status is not stored: Expired after `valid_to`, Expiring in the last 45 days, otherwise Valid. `IsQualifiedFor(scheme, date)` is the check allocation will use.
 - Ending an engagement needs a reason and is final: the record can no longer be changed. Nothing is deleted.
 - PAN and bank account number are encrypted, shown masked, and shown in full only after a reason is given, which goes to the audit log. Phone and email are masked the same way. Opening the ID document also needs a reason.
 - Fees, PAN and the ID document are shown to those who may edit the pool or hold `auditor_pool.kyc.read` or `auditor_pool.bank.read`. Bank details are shown only with one of the last two. Someone who may edit but not see bank details (Admin) saves the form with those fields left out, and the details on file are kept.
 - Only external auditors declare availability; an employee is taken as available unless on leave. Periods are not checked for overlap.
 - The base city comes from a fixed list that carries its coordinates, so travel distance can be worked out later.
-- Rights need scope All. The auditor roles hold `auditor_pool.read` with scope Own, which shows nothing until an auditor's record is linked to their account.
+- Rights need scope All. The auditor roles hold `auditor_pool.read` with scope Own, which today opens only the code of conduct; their menu shows only that and the dashboard.
 
-Still to do here: the auditor's own account and view (`user_id`), Excel import, audit counts and performance figures (they need the audits module), the qualification expiry alert as a notification (the list and the record show it today), rates per scheme, and tax deduction details for payables.
+Still to do here: the auditor's own pages (my profile with their CV, conflicts and dates), Excel import, audits done here in the audit history and performance figures (they need the audits module), sending the code of conduct reminder (it is only logged), the qualification expiry alert as a notification (the list and the record show it today), rates per scheme, and tax deduction details for payables.
 
 ### 4.10 `scheduling`: audits, dates, offers, visits, review
 
+Built as its own module (`src/Modules/Scheduling`, schema `scheduling`). It reads cleared engagements, sites and closed days from the Clients module (`ISchedulingFeed`), the roster from the Auditors module (`IAuditorRoster`) and scheme names from Portals, all through contracts, and holds no foreign keys into their schemas.
+
 | Entity | Purpose | Key fields | Status |
 |---|---|---|---|
-| `audit` | One audit to deliver | audit_no, enrollment_id, agreement_id, scheme_id, communication_type (Announced / SemiAnnounced / Unannounced), window_start, window_end, man_days, status, reviewer_id | Planned |
-| `audit_schedule_restricted` | The exact audit date, readable only through the guarded path | audit_id, planned_date | Planned |
-| `audit_schedule_history_restricted` | Changes to the exact date, kept out of the general audit log | audit_id, old_date, new_date, changed_by, changed_at | Planned |
+| `audits` | One audit to deliver | number (`AUD-YYYY-NNNN`), proforma_id (unique), agreement_id, quotation_id, enrollment_id, company_id, paying_company_id, facility_id, scheme_code, man_days, status (ReadyToSchedule / Scheduled / Cancelled), communication (Announced / SemiAnnounced / Unannounced), window_from, window_to, client_confirmed, has_date, auditor_id, assigned_at | Built |
+| `audit_schedule_restricted` | The first day on site, apart from the audit so that it can be guarded on its own | audit_id, first_day | Built |
+| `audit_schedule_history_restricted` | Changes to the first day, kept out of the general audit log | audit_id, old_day, new_day, changed_by, changed_at | Built |
+| `audit_offers` | A request to an auditor to take the audit, or a direct assignment | number (`OF-NNNN`), audit_id, auditor_id, fee, status (Offered / Accepted / Declined / Expired / Withdrawn), sent_on, expires_at, note, sent_by (Email, WhatsApp), reply_channel, reason, conflict_confirmed, responded_at, created_by | Built |
+| `allocation_settings` | The single row of rules for allocation | rotation_months (default 24), offer_expiry_hours (default 48), updated_by, updated_at | Built |
+| `number_counters` | The next audit and offer number | series, year, last | Built |
 | `audit_date_proposal` | Dates offered to the client of an announced audit | audit_id, proposed_dates, confirmed_date, confirmed_at | Planned |
-| `audit_offer` | A request to an auditor to take the audit | audit_id, auditor_id, fee, currency, status (Offered / Accepted / Declined / Expired / Withdrawn), conflict_declared, decline_reason, expires_at, responded_at | Planned |
-| `audit_assignment` | The auditor who accepted | audit_id, auditor_id, offer_id, assigned_at, ended_at, end_reason | Planned |
 | `audit_change` | A reschedule or cancellation | audit_id, kind, reason, charge_amount, requested_by | Planned |
 | `visit` | Proof the auditor attended | audit_id, check_in_at, check_in_geo, distance_from_pin_m, flagged, check_out_at, check_out_geo, minutes_on_site, manual_reason, confirmed_by | Planned |
 | `internal_review` | The reviewer's check before portal submission | audit_id, reviewer_id, decision (Approved / Returned), comments, decided_at | Planned |
 | `audit_status_history` | Every status change | audit_id, from_status, to_status, changed_by, changed_at | Planned |
+
+Rules in the code:
+
+- An audit is opened for each proforma whose advance is received in full or which holds an approved credit exception. This happens when the allocation or offers list is read, so no module writes into another. Offers past their expiry are marked Expired at the same moment.
+- The first day of a semi-announced or unannounced audit is secret. It is returned only to someone holding `scheduling.date.semi_announced.read` or `scheduling.date.unannounced.read`; everyone else gets the date range of a semi-announced audit and nothing for an unannounced one, and the reasons in the eligibility checks are reduced to "Passed" or "Not passed". Only someone who may see a date may set or replace it, and its value is never written to the audit log.
+- Dates cannot be in the past, and for an announced or semi-announced audit cannot fall on days the facility is closed. They cannot be changed while an offer is waiting for a reply.
+- Eligibility has six rules, all of which must pass: the code of conduct in force is accepted; qualified for the scheme on every audit day; available (not on leave, no other audit on those days or the day either side, and for an external auditor the days declared as available); no declared conflict with the client or the paying company; no audit for the same client inside the rotation period; onboarding complete and engagement active. Those who pass are ranked by distance from their base city, whether they speak the local language of the facility's state, and cost.
+- One offer may be open for an audit at a time; a filtered unique index enforces it. The checks run when an offer is made, when an auditor is assigned directly, and again when an acceptance is recorded. Accepting needs the conflict question to have been asked; declining needs a reason.
+- An employee is never paid a fee. An external auditor's fee is their rate for the audit unless another is entered, and is fixed by the offer.
+- Opening the message for an offer shows the auditor's phone and email in full, and is written to the audit log as a reveal. The message gives the exact date only for an announced audit.
+- Removing an auditor from a scheduled audit needs a reason, withdraws the accepted offer and returns the audit to allocation.
+- Rights need scope All. `scheduling.update` sets dates, `offers.create` offers and assigns, `offers.update` sends, records replies, withdraws and removes. Admin holds only the read rights. The Allocation and Offers screens need `offers.read`, which Sales, Finance and the Reviewer do not hold.
+
+Still to do here: the auditor's own offers and audits, the client's date confirmation link, notifications for offers and replies, expiry on a timer, reschedule and cancellation with charges, the audit record, the all-audits list and the calendar, check-in and check-out (check-in is what unseals a secret date), rotation counted from completed audits, internal review, and a separate database role for the restricted tables.
 
 ### 4.11 `portals`: schemes and tracking
 
@@ -339,7 +362,7 @@ This is out of scope for now, but the model above already allows for it:
 | # | Question | Effect |
 |---|---|---|
 | 1 | The UI prototype lets an auditor upload finding evidence and lets a reviewer check uploaded documents one by one. The SRS says both stay on the portal. Which is right? | If the prototype is right, add `finding_evidence` and `review_document` (each with a `file_id`, a status and who checked it) |
-| 2 | The prototype gives Admin create, update and delete on most modules. The SRS gives Admin read only. Which is right? | Changes the seeded permission matrix, not the entities |
+| 2 | Settled: the second prototype (`docs/html/Blue_Planet_Audit_CRM.html`) is followed. It has no delete, and Admin reads most modules, edits enrollments and the auditor pool, and runs administration | The seeded permission matrix |
 | 3 | Will one customer login act for several companies (for example a brand that pays for many factories)? | If yes, `contact.user_id` becomes a `customer_membership` table (user, company, role) |
 | 4 | Will the consultancy also advise the factories it audits (D3)? | If yes, add `advisory_engagement` and an eligibility rule that blocks auditing an advised facility |
 

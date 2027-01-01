@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Cell, Due, Masked, Muted, Tabs } from "@/components/data";
 import { Grid, type GridColumn } from "@/components/grid";
 import { Avatar, Button, DescriptionList, Empty, Icon, LinkButton, Note, PageHead, Panel, Pill } from "@/components/ui";
-import type { ClientOptions, ClientRights, Company, CompanyListItem, Consent, EnrollmentListItem, KycDocument } from "@/lib/client-types";
+import type { ClientOptions, ClientRights, Company, Consent, EnrollmentListItem, KycDocument } from "@/lib/client-types";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { CONSENT_LABELS } from "../../enrollments/application-model";
 import { EnrollmentDialogs, type EnrollmentDialog } from "../../enrollments/enrollment-dialogs";
@@ -20,15 +20,12 @@ type Tab = "overview" | "facilities" | "contacts" | "kyc" | "enrollments" | "con
 export function CompanyScreen({
   company,
   enrollments,
-  companies,
   options,
   rights,
 }: {
   company: Company;
   /** Enrollments this company asked for or pays for. */
   enrollments: EnrollmentListItem[];
-  /** Every company, for the paying party of an enrollment. */
-  companies: CompanyListItem[];
   options: ClientOptions;
   rights: ClientRights;
 }) {
@@ -52,7 +49,7 @@ export function CompanyScreen({
         crumbs={[["Companies", "/companies"]]}
         description={
           <>
-            {company.legalName} <Pill tone={isBrand ? "vio" : undefined}>{isBrand ? "Paying party" : company.status}</Pill>{" "}
+            {company.legalName} <Pill tone={isBrand ? "vio" : undefined}>{isBrand ? "Paying party" : "Active"}</Pill>{" "}
             <Pill tone={company.risk === "Low" ? "ok" : company.risk === "High" ? "bad" : "warn"}>{`${company.risk} risk`}</Pill>
           </>
         }
@@ -61,11 +58,6 @@ export function CompanyScreen({
             {rights.update ? (
               <Button icon="pencil" onClick={() => setDialog({ kind: "edit", company })}>
                 Edit
-              </Button>
-            ) : null}
-            {rights.remove ? (
-              <Button kind="d" icon="trash-2" onClick={() => setDialog({ kind: "delete", company, facilityCount: company.facilities.length })}>
-                Delete
               </Button>
             ) : null}
             {canAddFacility ? (
@@ -103,15 +95,9 @@ export function CompanyScreen({
         {tab === "enrollments" ? <EnrollmentsGrid withinCompany enrollments={enrollments} rights={rights} onDialog={setEnrollmentDialog} /> : null}
         {tab === "consent" ? <Consents consents={company.consents} /> : null}
       </div>
-      <CompanyDialogs dialog={dialog} options={options} userId={rights.userId} canUpdate={rights.update} onClose={closeDialog} afterDelete="/companies" />
+      <CompanyDialogs dialog={dialog} options={options} userId={rights.userId} onClose={closeDialog} />
       <FacilityDialogs dialog={facilityDialog} options={options} onClose={() => setFacilityDialog(null)} />
-      <EnrollmentDialogs
-        dialog={enrollmentDialog}
-        options={options}
-        lookups={{ companies, facilities: company.facilities }}
-        onDialog={setEnrollmentDialog}
-        onClose={() => setEnrollmentDialog(null)}
-      />
+      <EnrollmentDialogs dialog={enrollmentDialog} options={options} onClose={() => setEnrollmentDialog(null)} />
     </>
   );
 }
@@ -249,20 +235,9 @@ function Contacts({ company, canUpdate, onDialog }: { company: Company; canUpdat
                 />
               </span>
               {canUpdate ? (
-                <span className="row" style={{ gap: 2 }}>
-                  <button type="button" className="ib sm" aria-label={`Edit ${contact.fullName}`} title="Edit contact" onClick={() => onDialog({ kind: "contact", company, contact })}>
-                    <Icon name="pencil" />
-                  </button>
-                  <button
-                    type="button"
-                    className="ib sm del"
-                    aria-label={`Delete ${contact.fullName}`}
-                    title="Delete contact"
-                    onClick={() => onDialog({ kind: "delete-contact", company, contact })}
-                  >
-                    <Icon name="trash-2" />
-                  </button>
-                </span>
+                <button type="button" className="ib sm" aria-label={`Edit ${contact.fullName}`} title="Edit contact" onClick={() => onDialog({ kind: "contact", company, contact })}>
+                  <Icon name="pencil" />
+                </button>
               ) : null}
             </div>
           ))}
@@ -316,8 +291,7 @@ function KycDocuments({ company, rights, onDialog }: { company: Company; rights:
         actions={(document) => [
           company.canOpenKyc && { label: "Open document", icon: "eye", onSelect: () => onDialog({ kind: "open-kyc", company, document }) },
           rights.verifyKyc && !document.verifiedAt && { label: "Mark as verified", icon: "badge-check", onSelect: () => onDialog({ kind: "verify-kyc", company, document }) },
-          rights.update && { label: "Edit or replace", icon: "pencil", onSelect: () => onDialog({ kind: "kyc", company, document }) },
-          rights.update && { label: "Delete document", icon: "trash-2", danger: true, onSelect: () => onDialog({ kind: "delete-kyc", company, document }) },
+          rights.update && { label: "Replace file", icon: "upload", onSelect: () => onDialog({ kind: "kyc", company, document }) },
         ]}
         empty={["file-check", "No KYC documents yet", "Upload the incorporation certificate, tax registration and permits."]}
       />

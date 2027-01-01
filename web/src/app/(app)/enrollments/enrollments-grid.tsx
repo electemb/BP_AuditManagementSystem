@@ -74,8 +74,6 @@ export function EnrollmentsGrid({
         rights.update && enrollment.status === "Draft" && { label: "Submit", icon: "send", onSelect: () => void moves.submit(enrollment) },
         rights.update && enrollment.canBePutOnHold && { label: "Put on hold", icon: "pause", onSelect: () => onDialog({ kind: "hold", enrollment }) },
         rights.update && enrollment.status === "OnHold" && { label: "Resume", icon: "play", onSelect: () => void moves.resume(enrollment) },
-        rights.update && { label: "Edit enrollment", icon: "pencil", onSelect: () => onDialog({ kind: "edit", enrollment }) },
-        rights.remove && { label: "Delete enrollment", icon: "trash-2", danger: true, onSelect: () => onDialog({ kind: "delete", enrollment }) },
       ]}
       onOpen={(enrollment) => router.push(`/enrollments/${enrollment.id}`)}
       empty={

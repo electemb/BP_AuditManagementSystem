@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Crm.Scheduling.Domain\Crm.Scheduling.Domain.csproj" />
+    <ProjectReference Include="..\Crm.Scheduling.Contracts\Crm.Scheduling.Contracts.csproj" />
+    <ProjectReference Include="..\..\Identity\Crm.Identity.Contracts\Crm.Identity.Contracts.csproj" />
+    <ProjectReference Include="..\..\Portals\Crm.Portals.Contracts\Crm.Portals.Contracts.csproj" />
+    <ProjectReference Include="..\..\Clients\Crm.Clients.Contracts\Crm.Clients.Contracts.csproj" />
+    <ProjectReference Include="..\..\Auditors\Crm.Auditors.Contracts\Crm.Auditors.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\Crm.SharedKernel\Crm.SharedKernel.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Crm.Scheduling.UnitTests" />
+  </ItemGroup>
+</Project>

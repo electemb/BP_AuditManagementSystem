@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { Suspense } from "react";
+import { Brand } from "@/components/brand";
 import { AccountMenu, MenuButton, NavLinks, Notifications, PageSearch, Scrim } from "@/components/shell";
 import { Skeleton } from "@/components/ui";
 import { getProfile } from "@/lib/auth";
@@ -12,13 +12,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="shell">
       <aside className="side">
-        <Link className="brand" href="/dashboard">
-          {/* eslint-disable-next-line @next/next/no-img-element -- a 4 KB vector, nothing to optimise */}
-          <img src="/mark.svg" alt="" width={36} height={36} style={{ flex: "none" }} />
-          <span>
-            Audit CRM<small>Blue Planet Assurance</small>
-          </span>
-        </Link>
+        <Brand href="/dashboard" />
         <Suspense fallback={<nav className="nav" aria-label="Main" aria-busy="true" />}>
           <Navigation />
         </Suspense>

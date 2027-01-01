@@ -1,21 +1,34 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { Masked, Tabs } from "@/components/data";
+import { useState, type ReactNode } from "react";
+import { Cell, Masked, Tabs } from "@/components/data";
+import { Grid, type GridColumn } from "@/components/grid";
 import { ConfirmBox, useToast } from "@/components/overlay";
-import { Avatar, Button, DescriptionList, Icon, LinkButton, Note, PageHead, Panel, Pill } from "@/components/ui";
-import type { Auditor, AuditorOptions, AvailabilityPeriod, OnboardingStep, Qualification } from "@/lib/auditor-types";
+import { Avatar, Button, DescriptionList, Empty, Icon, LinkButton, Note, PageHead, Panel, Pill } from "@/components/ui";
+import type { Auditor, AuditorOptions, AvailabilityPeriod, CvEntry, CvKind, OnboardingStep, PastAudit, Qualification } from "@/lib/auditor-types";
 import { downloadFile } from "@/lib/download";
 import { formatDate, moneyIn, plural } from "@/lib/format";
 import { completeStep, removeDates, revealAuditor } from "../actions";
-import { DatesForm, EndEngagement, QualificationForm, RemoveQualification } from "../auditor-dialogs";
-import { FEE_LABELS, QUALIFICATION_LABELS } from "../auditor-model";
+import { CvForm, DatesForm, EndEngagement, PastAuditForm, QualificationForm, RemoveCv, RemoveQualification } from "../auditor-dialogs";
+import { CV, EMPLOYMENT_LABELS, FEE_LABELS, QUALIFICATION_LABELS, cvHeadline } from "../auditor-model";
 
-type Tab = "profile" | "qualifications" | "availability" | "terms";
+type Tab = "profile" | "qualifications" | "availability" | "terms" | "history";
+
+const HISTORY_COLUMNS: GridColumn<PastAudit>[] = [
+  { key: "date", label: "Date", value: (row) => row.auditedOn, render: (row) => formatDate(row.auditedOn) },
+  { key: "client", label: "Client", value: (row) => row.client, render: (row) => <Cell title={row.client} sub="Before joining" /> },
+  { key: "scheme", label: "Scheme", value: (row) => row.schemeName },
+  { key: "role", label: "Role", value: (row) => row.role },
+  { key: "days", label: "Man-days", value: (row) => row.manDays, right: true },
+  { key: "findings", label: "Findings", value: () => "Not recorded", render: () => <span className="muted">Not recorded</span>, right: true, noSort: true },
+  { key: "status", label: "Status", value: () => "Completed", render: () => <Pill>Completed</Pill>, noSort: true },
+];
 
 type Dialog =
-  | { kind: "end" | "idDocument" }
+  | { kind: "end" | "idDocument" | "pastAudit" }
+  | { kind: "cv"; part: CvKind; entry?: CvEntry }
+  | { kind: "removeCv"; entry: CvEntry }
   | { kind: "qualification"; qualification?: Qualification }
   | { kind: "removeQualification"; qualification: Qualification }
   | { kind: "dates"; dates: "Leave" | "Available" }
@@ -45,6 +58,69 @@ export function AuditorScreen({ auditor, options }: { auditor: Auditor; options:
     const message = await downloadFile(`/auditors/${auditor.id}/qualifications/${qualification.id}/file`, {}, qualification.proofFileName ?? "qualification-proof");
     if (message) toast(message, true);
   };
+
+  const openFile = async (path: string, name: string | null) => {
+    const message = await downloadFile(`/auditors/${auditor.id}/${path}`, {}, name ?? "document");
+    if (message) toast(message, true);
+  };
+
+  const cvPanel = (kind: CvKind) => {
+    const part = CV[kind];
+    const entries = auditor.cv.filter((entry) => entry.kind === kind);
+    return (
+      <Panel
+        title={part.title}
+        raw
+        right={
+          can.update ? (
+            <Button small icon="plus" onClick={() => setDialog({ kind: "cv", part: kind })}>
+              Add
+            </Button>
+          ) : null
+        }
+      >
+        {entries.length ? (
+          <div className="li">
+            {entries.map((entry) => {
+              const [main, sub] = cvHeadline(entry);
+              return (
+                <div key={entry.id} style={{ flexWrap: "wrap" }}>
+                  <Icon name={part.icon} />
+                  <span className="cell">
+                    <b>{main}</b>
+                    <small>{sub}</small>
+                    {entry.fileName ? (
+                      <small>
+                        <button type="button" className="lk" onClick={() => openFile(`cv/${entry.id}`, entry.fileName)}>
+                          {entry.fileName}
+                        </button>
+                      </small>
+                    ) : null}
+                  </span>
+                  {can.update ? (
+                    <>
+                      <button type="button" className="ib" aria-label={`Edit ${main}`} title="Edit" onClick={() => setDialog({ kind: "cv", part: kind, entry })}>
+                        <Icon name="pencil" />
+                      </button>
+                      <button type="button" className="ib" aria-label={`Remove ${main}`} title="Remove" onClick={() => setDialog({ kind: "removeCv", entry })}>
+                        <Icon name="trash-2" />
+                      </button>
+                    </>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <Empty icon={part.icon} title="Nothing added" description="Add the full details with a certificate." />
+        )}
+      </Panel>
+    );
+  };
+
+  // Audits done through this system join the history once visits are recorded. Until then it holds the earlier ones.
+  const history = auditor.pastAudits;
+  const lastAudit = history[0];
 
   const reveal = (field: "phone" | "email" | "pan" | "account") => (reason: string) => revealAuditor(auditor.id, field, reason);
   const leave = auditor.availability.filter((period) => period.kind === "Leave");
@@ -90,7 +166,7 @@ export function AuditorScreen({ auditor, options }: { auditor: Auditor; options:
         crumbs={[["Auditor pool", "/auditors"]]}
         description={
           <span className="row wrap" style={{ gap: 8 }}>
-            <Pill>{auditor.type}</Pill>
+            <Pill>{EMPLOYMENT_LABELS[auditor.employment]}</Pill>
             <Pill>{auditor.status}</Pill>
             <span>{auditor.baseCity}</span>
           </span>
@@ -119,6 +195,7 @@ export function AuditorScreen({ auditor, options }: { auditor: Auditor; options:
             ["qualifications", "Qualifications", auditor.qualifications.length],
             ["availability", "Availability"],
             ...(external && auditor.terms ? ([["terms", "Terms and bank"]] as [Tab, string][]) : []),
+            ...(can.seeHistory ? ([["history", "Audit history", history.length]] as [Tab, string, number][]) : []),
           ]}
         />
 
@@ -162,23 +239,28 @@ export function AuditorScreen({ auditor, options }: { auditor: Auditor; options:
                   <Avatar name={auditor.fullName} size="lg" />
                   <span className="cell">
                     <b>{auditor.fullName}</b>
-                    <small>{auditor.firmName ?? (external ? "Freelance" : "Employee of the consultancy")}</small>
+                    <small>{auditor.firmName ?? EMPLOYMENT_LABELS[auditor.employment]}</small>
                   </span>
                 </div>
                 <DescriptionList
                   items={[
-                    ["Type", auditor.type],
+                    ["Employment", <Pill key="employment">{EMPLOYMENT_LABELS[auditor.employment]}</Pill>],
+                    ...(auditor.firmName
+                      ? ([
+                          [
+                            "Audit firm",
+                            <Link key="firm" href="/audit-firms">
+                              {auditor.firmName}
+                            </Link>,
+                          ],
+                        ] as [string, ReactNode][])
+                      : []),
+                    ...(auditor.contractFrom && auditor.contractTo
+                      ? ([["Contract period", `${formatDate(auditor.contractFrom)} to ${formatDate(auditor.contractTo)}`]] as [string, ReactNode][])
+                      : []),
                     [
-                      "Engagement",
-                      auditor.firmName ? (
-                        <Link key="firm" href="/audit-firms">
-                          {auditor.firmName}
-                        </Link>
-                      ) : external ? (
-                        "Freelance"
-                      ) : (
-                        "Employee"
-                      ),
+                      "Code of conduct",
+                      auditor.conductAcceptedAt ? `Accepted ${formatDate(auditor.conductAcceptedAt)}` : <Pill key="conduct">Pending</Pill>,
                     ],
                     ["Base city", auditor.baseCity],
                     ["Languages", auditor.languages.join(", ")],
@@ -217,6 +299,7 @@ export function AuditorScreen({ auditor, options }: { auditor: Auditor; options:
         ) : null}
 
         {tab === "qualifications" ? (
+          <>
           <Panel
             title="Scheme qualifications"
             description="Work is offered only on schemes where the qualification covers the audit date."
@@ -269,6 +352,17 @@ export function AuditorScreen({ auditor, options }: { auditor: Auditor; options:
               <p className="muted">No qualifications yet. This auditor cannot be offered any audit.</p>
             )}
           </Panel>
+          <div className="cols">
+            <div className="c6 stack">
+              {cvPanel("Education")}
+              {cvPanel("Training")}
+            </div>
+            <div className="c6 stack">
+              {cvPanel("Certification")}
+              {cvPanel("Experience")}
+            </div>
+          </div>
+          </>
         ) : null}
 
         {tab === "availability" ? (
@@ -379,8 +473,58 @@ export function AuditorScreen({ auditor, options }: { auditor: Auditor; options:
             </div>
           </div>
         ) : null}
+        {tab === "history" && can.seeHistory ? (
+          <div>
+            <div className="kpis">
+              <div className="kpi">
+                <span>Audits done</span>
+                <b>{history.length}</b>
+                <small>{history.length} before joining</small>
+              </div>
+              <div className="kpi">
+                <span>Man-days</span>
+                <b>{history.reduce((sum, item) => sum + item.manDays, 0)}</b>
+                <small>On site</small>
+              </div>
+              <div className="kpi">
+                <span>Clients</span>
+                <b>{new Set(history.map((item) => item.client)).size}</b>
+                <small>Different companies</small>
+              </div>
+              <div className="kpi">
+                <span>Last audit</span>
+                <b>{lastAudit ? <span style={{ fontSize: 20 }}>{formatDate(lastAudit.auditedOn)}</span> : "None"}</b>
+                <small>{lastAudit?.client ?? ""}</small>
+              </div>
+            </div>
+            <div className="row" style={{ justifyContent: "space-between", marginBottom: 10 }}>
+              <h2 style={{ fontSize: 16 }}>Audit history</h2>
+              {can.update ? (
+                <Button small icon="plus" onClick={() => setDialog({ kind: "pastAudit" })}>
+                  Add earlier audit
+                </Button>
+              ) : null}
+            </div>
+            <Grid
+              name="Audit history"
+              rows={history}
+              rowId={(row) => row.id}
+              columns={HISTORY_COLUMNS}
+              placeholder="Search client or audit"
+              sort={["date", -1]}
+              filters={[{ key: "scheme", label: "Scheme" }]}
+              actions={(row) => [
+                row.proofFileName ? { label: "Open proof", icon: "eye", onSelect: () => openFile(`past-audits/${row.id}`, row.proofFileName) } : false,
+              ]}
+              empty={["clipboard-list", "No audits yet", "Audits appear here after check-in. Add the ones done before joining."]}
+            />
+          </div>
+        ) : null}
       </div>
 
+      {dialog?.kind === "cv" ? <CvForm auditor={auditor} kind={dialog.part} entry={dialog.entry} options={options} onClose={close} onSaved={saved} /> : null}
+      {dialog?.kind === "removeCv" ? <RemoveCv auditor={auditor} entry={dialog.entry} onClose={close} /> : null}
+      {dialog?.kind === "pastAudit" ? <PastAuditForm auditor={auditor} options={options} onClose={close} onSaved={saved} /> : null}
       {dialog?.kind === "end" ? <EndEngagement auditor={auditor} onClose={close} /> : null}
       {dialog?.kind === "qualification" ? <QualificationForm auditor={auditor} qualification={dialog.qualification} options={options} onClose={close} onSaved={saved} /> : null}
       {dialog?.kind === "removeQualification" ? <RemoveQualification auditor={auditor} qualification={dialog.qualification} onClose={close} /> : null}
@@ -398,7 +542,7 @@ export function AuditorScreen({ auditor, options }: { auditor: Auditor; options:
       {dialog?.kind === "step" ? (
         <ConfirmBox
           title={`${dialog.label}?`}
-          description={`This records the step as complete for ${auditor.fullName}. When all four steps are done, offers can be sent.`}
+          description={`This records the step as complete for ${auditor.fullName}. Offers can be sent when every step is done and the code of conduct is accepted.`}
           confirmLabel="Mark as done"
           onClose={close}
           onConfirm={async () => report(await completeStep(auditor.id, dialog.step))}

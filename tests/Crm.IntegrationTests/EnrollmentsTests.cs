@@ -162,11 +162,6 @@ public class EnrollmentsTests(CrmApiFactory factory)
         var forBrand = await (await sales.GetAsync($"{Enrollments}?companyId={brand.Id}")).ReadAsync<EnrollmentListItem[]>();
         Assert.Equal(second.Summary.Id, Assert.Single(forBrand).Id);
 
-        // What an enrollment depends on cannot be deleted from under it.
-        var facility = await sales.DeleteAsync($"{Api}/facilities/{first.Summary.FacilityId}");
-        Assert.Equal("facilities.in_use", await facility.ReadProblemCodeAsync(HttpStatusCode.Conflict));
-        var payer = await sales.DeleteAsync($"{Api}/companies/{brand.Id}");
-        Assert.Equal("companies.in_use", await payer.ReadProblemCodeAsync(HttpStatusCode.Conflict));
     }
 
     [Fact]
@@ -198,14 +193,9 @@ public class EnrollmentsTests(CrmApiFactory factory)
         Assert.Equal("Submitted", resumed.Summary.Status);
         Assert.Null(resumed.HoldReason);
 
-        var edit = new EnrollmentUpdateRequest(
-            draft.Summary.FacilityId, "higg", draft.Summary.CompanyId, salesId, "ExistingClient", "Night shift too");
-        var wrongFacility = await sales.PutAsJsonAsync(url, edit with { FacilityId = Guid.NewGuid() });
-        Assert.Equal("enrollments.facility_invalid", await wrongFacility.ReadProblemCodeAsync(HttpStatusCode.BadRequest));
-        var edited = await (await sales.PutAsJsonAsync(url, edit)).ReadAsync<EnrollmentResponse>();
-        Assert.Equal("HIGG", edited.Summary.SchemeCode);
-        Assert.Equal("Higg FEM", edited.Summary.SchemeName);
-        Assert.Equal("Night shift too", edited.Summary.ScopeNotes);
+        // An enrollment is not edited or deleted once made: it is put on hold, or research decides it.
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await sales.PutAsJsonAsync(url, new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await sales.DeleteAsync(url)).StatusCode);
 
         await using (var scope = factory.Services.CreateAsyncScope())
         {
@@ -215,10 +205,6 @@ public class EnrollmentsTests(CrmApiFactory factory)
             Assert.Equal(["Draft", "Submitted", "OnHold", "Submitted"], history);
         }
 
-        Assert.Equal(HttpStatusCode.NoContent, (await sales.DeleteAsync(url)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await sales.GetAsync(url)).StatusCode);
-        var reopened = await (await sales.GetAsync($"{Api}/leads/{lead.Id}")).ReadAsync<LeadResponse>();
-        Assert.Equal("Qualified", reopened.Stage);
     }
 
     [Fact]
@@ -232,7 +218,6 @@ public class EnrollmentsTests(CrmApiFactory factory)
         Assert.Contains(await (await operations.GetAsync(Enrollments)).ReadAsync<EnrollmentListItem[]>(), e => e.Id == enrollment.Summary.Id);
         Assert.Equal(HttpStatusCode.Forbidden, (await operations.PostAsync(Enrollments, Form(NewClientApplication()))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await operations.PostAsJsonAsync($"{Enrollments}/{enrollment.Summary.Id}/hold", new ReasonRequest("No"))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await operations.DeleteAsync($"{Enrollments}/{enrollment.Summary.Id}")).StatusCode);
         Assert.Equal(
             HttpStatusCode.Forbidden,
             (await operations.PostAsJsonAsync($"{Api}/enrollment-links", new CreateEnrollmentLinkRequest("Priya", "p@x.example", "SMETA", 7))).StatusCode);

@@ -8,14 +8,16 @@ import { LinkButton, PageHead, Pill, Who } from "@/components/ui";
 import type { AuditorList, AuditorListItem, AuditorOptions } from "@/lib/auditor-types";
 import { formatDate } from "@/lib/format";
 import { EndEngagement, QualificationForm } from "./auditor-dialogs";
+import { EMPLOYMENT_LABELS } from "./auditor-model";
 import { QualificationTags } from "./qualification-tags";
 
-const engagement = (row: AuditorListItem) => row.firmName ?? (row.type === "External" ? "Freelance" : "Employee");
+const conduct = (row: AuditorListItem) => (row.conductAccepted ? "Accepted" : "Pending");
 
 const COLUMNS: GridColumn<AuditorListItem>[] = [
-  { key: "name", label: "Auditor", value: (row) => `${row.fullName} ${engagement(row)}`, render: (row) => <Who name={row.fullName} sub={engagement(row)} /> },
-  { key: "type", label: "Type", value: (row) => row.type, render: (row) => <Pill>{row.type}</Pill> },
-  { key: "city", label: "Base city", value: (row) => row.baseCity },
+  { key: "name", label: "Auditor", value: (row) => `${row.fullName} ${row.firmName ?? ""}`, render: (row) => <Who name={row.fullName} sub={row.firmName ?? undefined} /> },
+  { key: "type", label: "Type", value: (row) => EMPLOYMENT_LABELS[row.employment], render: (row) => <Pill>{EMPLOYMENT_LABELS[row.employment]}</Pill> },
+  { key: "conduct", label: "Code of conduct", value: conduct, render: (row) => <Pill>{conduct(row)}</Pill> },
+  { key: "city", label: "Base", value: (row) => row.baseCity },
   {
     key: "qualifications",
     label: "Qualifications",
@@ -31,8 +33,9 @@ const COLUMNS: GridColumn<AuditorListItem>[] = [
 
 const SEGMENTS = [
   { label: "All" },
-  { label: "Internal", test: (row: AuditorListItem) => row.type === "Internal" },
-  { label: "External", test: (row: AuditorListItem) => row.type === "External" },
+  { label: "Full time", test: (row: AuditorListItem) => row.employment === "FullTime" },
+  { label: "Freelancer", test: (row: AuditorListItem) => row.employment === "Freelancer" },
+  { label: "Contract", test: (row: AuditorListItem) => row.employment === "Contract" },
   { label: "Onboarding", test: (row: AuditorListItem) => row.status === "Onboarding" },
   {
     label: "Qualification expiring",
@@ -42,7 +45,7 @@ const SEGMENTS = [
 
 type Dialog = { kind: "qualification" | "end"; auditor: AuditorListItem };
 
-/** Employees, freelancers and firm auditors in one pool (SRS FR-ADR-01 to 06). */
+/** Full-time, freelance and contract auditors in one pool (SRS FR-ADR-01 to 06). */
 export function AuditorsScreen({ list, options }: { list: AuditorList; options: AuditorOptions }) {
   const router = useRouter();
   const toast = useToast();
@@ -54,7 +57,7 @@ export function AuditorsScreen({ list, options }: { list: AuditorList; options: 
     <>
       <PageHead
         title="Auditor pool"
-        description="Employees, freelancers and firm auditors in one pool, with qualifications for each scheme."
+        description="Full-time, freelance and contract auditors, with their qualifications and audit history."
         actions={
           list.canCreate ? (
             <LinkButton kind="p" icon="plus" href="/auditors/new">
@@ -83,7 +86,7 @@ export function AuditorsScreen({ list, options }: { list: AuditorList; options: 
           editable(row) && { label: "Add qualification", icon: "badge-check", onSelect: () => setDialog({ kind: "qualification", auditor: row }) },
           list.canUpdate && row.status === "Active" && { label: "End engagement", icon: "user-x", danger: true, onSelect: () => setDialog({ kind: "end", auditor: row }) },
         ]}
-        empty={["users", "No auditors yet", "Add the employees, freelancers and firm auditors who can be allocated to audits."]}
+        empty={["users", "No auditors yet", "Add the full-time, freelance and contract auditors who can be allocated to audits."]}
       />
       {dialog?.kind === "qualification" ? (
         <QualificationForm

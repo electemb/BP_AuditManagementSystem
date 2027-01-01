@@ -11,7 +11,7 @@ import { Button, DescriptionList, LinkButton, Note, PageHead, Panel, Pill } from
 import type { Quotation } from "@/lib/client-types";
 import { formatDate, moneyIn } from "@/lib/format";
 import { ClientLinkBox } from "../../agreements/link-box";
-import { acceptQuotation, approveDiscount, deleteQuotation, rejectQuotation, sendQuotation } from "../actions";
+import { acceptQuotation, approveDiscount, rejectQuotation, sendQuotation } from "../actions";
 import {
   AGREEMENT_LABELS,
   SIGNED_FILE_HELP,
@@ -23,7 +23,7 @@ import {
   type SendValues,
 } from "../quotation-model";
 
-type Dialog = "send" | "approve" | "reject" | "delete" | "accept";
+type Dialog = "send" | "approve" | "reject" | "accept";
 
 /** One quotation: the printable document, its revisions and what can be done with it next (SRS FR-QT-01 to 06). */
 export function QuotationScreen({ quotation, today, openSend }: { quotation: Quotation; today: string; openSend: boolean }) {
@@ -64,11 +64,6 @@ export function QuotationScreen({ quotation, today, openSend }: { quotation: Quo
               <LinkButton icon="pencil" href={`/quotations/${summary.id}/edit`}>
                 Edit
               </LinkButton>
-            ) : null}
-            {can.delete ? (
-              <Button kind="d" icon="trash-2" onClick={() => setDialog("delete")}>
-                Delete
-              </Button>
             ) : null}
             {can.send ? (
               <Button kind="p" icon="send" onClick={send}>
@@ -200,20 +195,6 @@ export function QuotationScreen({ quotation, today, openSend }: { quotation: Quo
           onConfirm={async (reason) => {
             const result = await rejectQuotation(summary.id, reason);
             toast(result.ok ? result.message : result.error, !result.ok);
-          }}
-        />
-      ) : null}
-      {dialog === "delete" ? (
-        <ConfirmBox
-          title={`Delete ${summary.number}?`}
-          description="This draft has not been sent to the client. Deleting it cannot be undone."
-          confirmLabel="Delete draft"
-          danger
-          onClose={close}
-          onConfirm={async () => {
-            const result = await deleteQuotation(summary.id, summary.enrollmentId, summary.number);
-            toast(result.ok ? result.message : result.error, !result.ok);
-            if (result.ok) router.push("/quotations");
           }}
         />
       ) : null}

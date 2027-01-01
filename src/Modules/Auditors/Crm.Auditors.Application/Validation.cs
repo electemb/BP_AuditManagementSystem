@@ -80,12 +80,108 @@ public sealed class QualificationLineValidator : AbstractValidator<Qualification
     }
 }
 
+public sealed class CvLineValidator : AbstractValidator<CvLine>
+{
+    public CvLineValidator()
+    {
+        RuleFor(x => x.Kind).Must(Rules.IsName<CvKind>).WithMessage("Choose what this entry is.");
+        RuleFor(x => x.Title).NotEmpty().WithMessage(x => x.Kind switch
+            {
+                nameof(CvKind.Education) => "Enter the course and subject.",
+                nameof(CvKind.Training) => "Enter the training.",
+                nameof(CvKind.Certification) => "Enter the certification.",
+                _ => "Enter the designation.",
+            })
+            .MaximumLength(CvEntry.TextMaxLength);
+        RuleFor(x => x.Organisation).NotEmpty().WithMessage(x => x.Kind switch
+            {
+                nameof(CvKind.Education) => "Enter the college or university.",
+                nameof(CvKind.Training) => "Enter who gave the training.",
+                nameof(CvKind.Certification) => "Enter who issued it.",
+                _ => "Enter the organisation.",
+            })
+            .MaximumLength(CvEntry.TextMaxLength);
+        RuleFor(x => x.Reference).MaximumLength(Auditor.ShortTextMaxLength);
+        RuleFor(x => x.Notes).MaximumLength(CvEntry.NotesMaxLength);
+
+        When(x => x.Kind == nameof(CvKind.Education), () =>
+        {
+            RuleFor(x => x.Level).Must(level => AuditorLists.EducationLevels.Contains(level ?? string.Empty)).WithMessage("Choose the level.");
+            // The service checks the year against today, which a validator does not know.
+            RuleFor(x => x.Year).NotNull().WithMessage("Enter the year passed.")
+                .GreaterThanOrEqualTo(CvEntry.FirstYear).WithMessage($"Enter a year from {CvEntry.FirstYear} onwards.");
+        }).Otherwise(() =>
+        {
+            RuleFor(x => x.From).NotNull().WithMessage(x => x.Kind switch
+            {
+                nameof(CvKind.Training) => "Choose the day it was completed.",
+                nameof(CvKind.Certification) => "Choose the day it was issued.",
+                _ => "Choose the first day.",
+            });
+            RuleFor(x => x.To).GreaterThanOrEqualTo(x => x.From).WithMessage("The end date is before the start date.")
+                .When(x => x.From is not null && x.To is not null);
+            RuleFor(x => x.Hours).InclusiveBetween(0, 10_000).WithMessage("Enter the hours, from 0 to 10,000.");
+        });
+    }
+}
+
+public sealed class PastAuditRequestValidator : AbstractValidator<PastAuditRequest>
+{
+    public PastAuditRequestValidator()
+    {
+        RuleFor(x => x.Client).NotEmpty().WithMessage("Enter the client and place.").MaximumLength(CvEntry.TextMaxLength);
+        RuleFor(x => x.SchemeCode).NotEmpty().WithMessage("Choose a scheme.");
+        RuleFor(x => x.AuditedOn).NotNull().WithMessage("Choose the audit date.");
+        RuleFor(x => x.ManDays).NotNull().WithMessage("Enter the man-days.")
+            .InclusiveBetween(1, 365).WithMessage("Enter the man-days, from 1 to 365.");
+        RuleFor(x => x.Role).Must(role => PastAudit.Roles.Contains(role ?? string.Empty)).WithMessage("Choose the role.");
+    }
+}
+
+public sealed class PublishConductRequestValidator : AbstractValidator<PublishConductRequest>
+{
+    public PublishConductRequestValidator()
+    {
+        RuleFor(x => x.Version).NotEmpty().WithMessage("Enter the version.").MaximumLength(CodeOfConduct.VersionMaxLength);
+        RuleFor(x => x.Sections).NotEmpty().WithMessage("Add at least one row.");
+        RuleForEach(x => x.Sections).ChildRules(section =>
+        {
+            section.RuleFor(s => s.Heading).NotEmpty().WithMessage("Enter the heading.").MaximumLength(CodeOfConduct.HeadingMaxLength);
+            section.RuleFor(s => s.Text).NotEmpty().WithMessage("Enter the text.").MaximumLength(CodeOfConduct.TextMaxLength);
+        });
+    }
+}
+
+public sealed class AcceptConductRequestValidator : AbstractValidator<AcceptConductRequest>
+{
+    public AcceptConductRequestValidator()
+    {
+        RuleFor(x => x.FullName).NotEmpty().WithMessage("Type your full name.");
+        RuleFor(x => x.Agreed).Equal(true).WithMessage("Tick this to accept.");
+    }
+}
+
+internal static class CvLines
+{
+    /// <summary>Only for a line that has passed validation.</summary>
+    public static CvDetails ToDetails(this CvLine line) => new(
+        Enum.Parse<CvKind>(line.Kind!), line.Title!, line.Organisation!, line.Level, line.Reference, line.Year, line.From, line.To, line.Hours,
+        line.Notes);
+}
+
 public sealed class AuditorRequestValidator : AbstractValidator<AuditorRequest>
 {
     public AuditorRequestValidator()
     {
         RuleFor(x => x.FullName).NotEmpty().WithMessage("Enter the full name.").MaximumLength(Auditor.NameMaxLength);
-        RuleFor(x => x.Type).Must(Rules.IsName<AuditorType>).WithMessage("Choose the engagement type.");
+        RuleFor(x => x.Employment).Must(Rules.IsName<EmploymentType>).WithMessage("Choose the employment type.");
+        When(x => x.Employment == nameof(EmploymentType.Contract), () =>
+        {
+            RuleFor(x => x.ContractFrom).NotNull().WithMessage("Choose the first day of the contract.");
+            RuleFor(x => x.ContractTo).NotNull().WithMessage("Choose the last day of the contract.");
+            RuleFor(x => x.ContractTo).GreaterThanOrEqualTo(x => x.ContractFrom).WithMessage("The last day cannot be before the first.")
+                .When(x => x.ContractFrom is not null && x.ContractTo is not null);
+        });
         RuleFor(x => x.BaseCity).Must(city => AuditorLists.Cities.ContainsKey(city ?? string.Empty)).WithMessage("Choose the base city.");
         RuleFor(x => x.Phone).Phone();
         RuleFor(x => x.Email).Email();
@@ -93,6 +189,9 @@ public sealed class AuditorRequestValidator : AbstractValidator<AuditorRequest>
         RuleFor(x => x.Regions).Must(chosen => Within(chosen, AuditorLists.Regions)).WithMessage("Choose at least one region.");
         RuleFor(x => x.Qualifications).NotEmpty().WithMessage("Add at least one qualification.");
         RuleForEach(x => x.Qualifications).SetValidator(new QualificationLineValidator());
+        RuleFor(x => x.Cv).Must(cv => cv?.Any(line => line.Kind == nameof(CvKind.Education)) == true).WithMessage("Add at least one row.")
+            .OverridePropertyName("Education");
+        RuleForEach(x => x.Cv).SetValidator(new CvLineValidator());
         RuleFor(x => x.Rate).NotNull().WithMessage("Enter the rate.")
             .InclusiveBetween(1, 1_000_000).WithMessage("Enter a rate from 1 to 10,00,000.")
             .Must(rate => rate is null || decimal.Round(rate.Value, 2) == rate).WithMessage("Enter the rate with up to 2 decimal places.");
@@ -102,7 +201,7 @@ public sealed class AuditorRequestValidator : AbstractValidator<AuditorRequest>
             conflict.RuleFor(c => c.Reason).NotEmpty().WithMessage("Enter the reason.").MaximumLength(Auditor.ReasonMaxLength);
         });
 
-        When(x => x.Type == nameof(AuditorType.External), () =>
+        When(x => x.Employment is nameof(EmploymentType.Freelancer) or nameof(EmploymentType.Contract), () =>
         {
             RuleFor(x => x.FeeBasis).Must(Rules.IsName<FeeBasis>).WithMessage("Choose the fee basis.");
             RuleFor(x => x.RateValidTo).GreaterThanOrEqualTo(x => x.RateValidFrom).WithMessage("The last day cannot be before the first.")

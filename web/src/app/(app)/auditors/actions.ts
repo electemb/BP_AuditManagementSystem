@@ -8,6 +8,7 @@ import { auditorErrors, type LeaveValues } from "./auditor-model";
 
 function refresh() {
   revalidatePath("/auditors", "layout");
+  revalidatePath("/code-of-conduct");
   revalidatePath("/audit-firms");
 }
 
@@ -21,9 +22,8 @@ export async function saveAuditor(id: string | null, data: FormData): Promise<Sa
     return { ...failure, fieldErrors: result.problem.errors ? auditorErrors(result.problem.errors) : undefined };
   }
   refresh();
-  const { fullName, status } = result.data;
-  const message = status === "Onboarding" ? `${fullName} ${id ? "saved" : "added"}. Offers stay off until onboarding is complete.` : `${fullName} saved`;
-  return { ok: true, message, data: result.data.id };
+  const { fullName } = result.data;
+  return { ok: true, message: id ? `${fullName} saved` : `${fullName} added. An auditor login is ready to invite.`, data: result.data.id };
 }
 
 async function change(path: string, init: { method: "POST" | "PUT" | "DELETE"; body?: unknown }, message: (auditor: Auditor) => string): Promise<SaveResult> {
@@ -54,6 +54,32 @@ export async function saveQualification(id: string, qualificationId: string | nu
 
 export async function removeQualification(id: string, qualificationId: string): Promise<SaveResult> {
   return change(url(id, `/qualifications/${qualificationId}`), { method: "DELETE" }, () => "Qualification removed");
+}
+
+/** The form data holds a JSON part named payload and, when one was chosen, the certificate as file. */
+export async function saveCv(id: string, entryId: string | null, data: FormData): Promise<SaveResult> {
+  const result = await authedApi<Auditor>(url(id, entryId ? `/cv/${entryId}` : "/cv"), { method: entryId ? "PUT" : "POST", body: data });
+  if (!result.ok) {
+    const failure = toSaveFailure(result.problem);
+    return { ...failure, fieldErrors: result.problem.errors ? auditorErrors(result.problem.errors) : undefined };
+  }
+  refresh();
+  return { ok: true, message: "Saved", data: undefined };
+}
+
+export async function removeCv(id: string, entryId: string): Promise<SaveResult> {
+  return change(url(id, `/cv/${entryId}`), { method: "DELETE" }, () => "Removed");
+}
+
+/** The form data holds client, schemeCode, auditedOn, manDays, role and, when one was chosen, the proof as file. */
+export async function addPastAudit(id: string, data: FormData): Promise<SaveResult> {
+  const result = await authedApi<Auditor>(url(id, "/past-audits"), { method: "POST", body: data });
+  if (!result.ok) {
+    const failure = toSaveFailure(result.problem);
+    return { ...failure, fieldErrors: result.problem.errors ? auditorErrors(result.problem.errors) : undefined };
+  }
+  refresh();
+  return { ok: true, message: "Earlier audit added", data: undefined };
 }
 
 export async function addDates(id: string, kind: "Leave" | "Available", values: LeaveValues): Promise<SaveResult> {

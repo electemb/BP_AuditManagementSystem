@@ -25,7 +25,6 @@ async function QuotationsContent() {
       rights={{
         create: can(profile, PERMISSIONS.createQuotations),
         update: can(profile, PERMISSIONS.updateQuotations),
-        remove: can(profile, PERMISSIONS.deleteQuotations),
       }}
     />
   );

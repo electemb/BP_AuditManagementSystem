@@ -1,6 +1,8 @@
 using Crm.Auditors.Application.Abstractions;
 using Crm.Auditors.Domain;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace Crm.Auditors.Infrastructure.Persistence;
 
@@ -13,6 +15,8 @@ public sealed class AuditorsDbContext(DbContextOptions<AuditorsDbContext> option
     public DbSet<Auditor> Auditors => Set<Auditor>();
 
     public DbSet<AuditFirm> AuditFirms => Set<AuditFirm>();
+
+    public DbSet<CodeOfConduct> CodesOfConduct => Set<CodeOfConduct>();
 
     async Task IAuditorsUnitOfWork.SaveChangesAsync(CancellationToken cancellationToken) =>
         await SaveChangesAsync(cancellationToken);
@@ -41,7 +45,9 @@ public sealed class AuditorsDbContext(DbContextOptions<AuditorsDbContext> option
             auditor.ToTable("auditors");
             auditor.Property(a => a.Id).ValueGeneratedNever();
             auditor.Property(a => a.FullName).HasMaxLength(Auditor.NameMaxLength);
-            auditor.Property(a => a.Type).HasConversion<string>().HasMaxLength(20);
+            auditor.Property(a => a.Employment).HasConversion<string>().HasMaxLength(20);
+            auditor.Property(a => a.ConductVersion).HasMaxLength(CodeOfConduct.VersionMaxLength);
+            auditor.Ignore(a => a.Type);
             auditor.Property(a => a.BaseCity).HasMaxLength(Auditor.ShortTextMaxLength);
             auditor.Property(a => a.Phone).HasMaxLength(30);
             auditor.Property(a => a.Email).HasMaxLength(256);
@@ -67,7 +73,50 @@ public sealed class AuditorsDbContext(DbContextOptions<AuditorsDbContext> option
             auditor.HasMany(a => a.Availability).WithOne().HasForeignKey(p => p.AuditorId).OnDelete(DeleteBehavior.Cascade);
             auditor.Navigation(a => a.Qualifications).UsePropertyAccessMode(PropertyAccessMode.Field);
             auditor.Navigation(a => a.Conflicts).UsePropertyAccessMode(PropertyAccessMode.Field);
+            auditor.HasMany(a => a.Cv).WithOne().HasForeignKey(e => e.AuditorId).OnDelete(DeleteBehavior.Cascade);
+            auditor.HasMany(a => a.PastAudits).WithOne().HasForeignKey(p => p.AuditorId).OnDelete(DeleteBehavior.Cascade);
             auditor.Navigation(a => a.Availability).UsePropertyAccessMode(PropertyAccessMode.Field);
+            auditor.Navigation(a => a.Cv).UsePropertyAccessMode(PropertyAccessMode.Field);
+            auditor.Navigation(a => a.PastAudits).UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<CvEntry>(entry =>
+        {
+            entry.ToTable("cv_entries");
+            entry.Property(e => e.Id).ValueGeneratedNever();
+            entry.Property(e => e.Kind).HasConversion<string>().HasMaxLength(20);
+            entry.Property(e => e.Title).HasMaxLength(CvEntry.TextMaxLength);
+            entry.Property(e => e.Organisation).HasMaxLength(CvEntry.TextMaxLength);
+            entry.Property(e => e.Level).HasMaxLength(Auditor.ShortTextMaxLength);
+            entry.Property(e => e.Reference).HasMaxLength(Auditor.ShortTextMaxLength);
+            entry.Property(e => e.Hours).HasPrecision(7, 1);
+            entry.Property(e => e.Notes).HasMaxLength(CvEntry.NotesMaxLength);
+            entry.Property(e => e.FileName).HasMaxLength(260);
+        });
+
+        modelBuilder.Entity<PastAudit>(past =>
+        {
+            past.ToTable("past_audits");
+            past.Property(p => p.Id).ValueGeneratedNever();
+            past.Property(p => p.Client).HasMaxLength(CvEntry.TextMaxLength);
+            past.Property(p => p.SchemeCode).HasMaxLength(20);
+            past.Property(p => p.Role).HasMaxLength(Auditor.ShortTextMaxLength);
+            past.Property(p => p.ProofFileName).HasMaxLength(260);
+        });
+
+        modelBuilder.Entity<CodeOfConduct>(conduct =>
+        {
+            conduct.ToTable("codes_of_conduct");
+            conduct.Property(c => c.Id).ValueGeneratedNever();
+            conduct.Property(c => c.Version).HasMaxLength(CodeOfConduct.VersionMaxLength);
+            conduct.Property(c => c.Sections).HasColumnType("jsonb").HasConversion(
+                sections => JsonSerializer.Serialize(sections, JsonSerializerOptions.Default),
+                json => JsonSerializer.Deserialize<List<ConductSection>>(json, JsonSerializerOptions.Default) ?? new List<ConductSection>(),
+                new ValueComparer<List<ConductSection>>(
+                    (a, b) => a!.SequenceEqual(b!),
+                    sections => sections.Aggregate(0, (hash, section) => HashCode.Combine(hash, section)),
+                    sections => sections.ToList()));
+            conduct.HasIndex(c => c.Version).IsUnique();
         });
 
         modelBuilder.Entity<Qualification>(qualification =>
