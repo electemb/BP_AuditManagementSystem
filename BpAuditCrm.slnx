@@ -1,0 +1,44 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Crm.Api/Crm.Api.csproj" />
+  </Folder>
+  <Folder Name="/src/BuildingBlocks/">
+    <Project Path="src/BuildingBlocks/Crm.Infrastructure.Common/Crm.Infrastructure.Common.csproj" />
+    <Project Path="src/BuildingBlocks/Crm.SharedKernel/Crm.SharedKernel.csproj" />
+    <Project Path="src/BuildingBlocks/Crm.Web.Common/Crm.Web.Common.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/Auditors/">
+    <Project Path="src/Modules/Auditors/Crm.Auditors.Application/Crm.Auditors.Application.csproj" />
+    <Project Path="src/Modules/Auditors/Crm.Auditors.Contracts/Crm.Auditors.Contracts.csproj" />
+    <Project Path="src/Modules/Auditors/Crm.Auditors.Domain/Crm.Auditors.Domain.csproj" />
+    <Project Path="src/Modules/Auditors/Crm.Auditors.Endpoints/Crm.Auditors.Endpoints.csproj" />
+    <Project Path="src/Modules/Auditors/Crm.Auditors.Infrastructure/Crm.Auditors.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Clients/">
+    <Project Path="src/Modules/Clients/Crm.Clients.Application/Crm.Clients.Application.csproj" />
+    <Project Path="src/Modules/Clients/Crm.Clients.Contracts/Crm.Clients.Contracts.csproj" />
+    <Project Path="src/Modules/Clients/Crm.Clients.Domain/Crm.Clients.Domain.csproj" />
+    <Project Path="src/Modules/Clients/Crm.Clients.Endpoints/Crm.Clients.Endpoints.csproj" />
+    <Project Path="src/Modules/Clients/Crm.Clients.Infrastructure/Crm.Clients.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Identity/">
+    <Project Path="src/Modules/Identity/Crm.Identity.Application/Crm.Identity.Application.csproj" />
+    <Project Path="src/Modules/Identity/Crm.Identity.Contracts/Crm.Identity.Contracts.csproj" />
+    <Project Path="src/Modules/Identity/Crm.Identity.Domain/Crm.Identity.Domain.csproj" />
+    <Project Path="src/Modules/Identity/Crm.Identity.Endpoints/Crm.Identity.Endpoints.csproj" />
+    <Project Path="src/Modules/Identity/Crm.Identity.Infrastructure/Crm.Identity.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Portals/">
+    <Project Path="src/Modules/Portals/Crm.Portals.Contracts/Crm.Portals.Contracts.csproj" />
+    <Project Path="src/Modules/Portals/Crm.Portals.Domain/Crm.Portals.Domain.csproj" />
+    <Project Path="src/Modules/Portals/Crm.Portals.Infrastructure/Crm.Portals.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Crm.ArchitectureTests/Crm.ArchitectureTests.csproj" />
+    <Project Path="tests/Crm.Auditors.UnitTests/Crm.Auditors.UnitTests.csproj" />
+    <Project Path="tests/Crm.Clients.UnitTests/Crm.Clients.UnitTests.csproj" />
+    <Project Path="tests/Crm.Identity.UnitTests/Crm.Identity.UnitTests.csproj" />
+    <Project Path="tests/Crm.IntegrationTests/Crm.IntegrationTests.csproj" />
+  </Folder>
+</Solution>

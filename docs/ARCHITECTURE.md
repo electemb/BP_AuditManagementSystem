@@ -1,334 +1,418 @@
-# Higg FEM Audit Management System: Application Architecture
+# Audit Consultancy CRM: Application Architecture
 
-Status: Proposed, v0.1 (2026-12-26)
-Source: [Higg-FEM-Audit-Management-System-SRS.pdf](Higg-FEM-Audit-Management-System-SRS.pdf) v1.0 (Draft)
+Status: Proposed, v0.2 (2026-12-26). Replaces v0.1.
+Source: [SRS v2.0](SRS.md), which updates the original [SRS v1.0 PDF](Higg-FEM-Audit-Management-System-SRS.pdf)
+Related: [Entity plan](ENTITIES.md)
 Stack: ASP.NET Core Web API (.NET 10 LTS) · Next.js (App Router, SSR) · PostgreSQL
 
 ---
 
-## 1. What shapes this design
+## 1. Scope
 
-Most of the SRS is ordinary line-of-business CRUD. The design is driven by these requirements:
+### 1.1 What we are building
 
-| # | Driver | SRS refs | Architectural consequence |
-|---|--------|----------|---------------------------|
-| 1 | **Secret audit dates.** Unannounced dates must never reach the client, Sales, emails or the portal. Semi-announced audits disclose only the window. | FR-SCH-03/04, NFR-SEC-05, §3.12, AC 2–3 | The exact date is stored apart from the rest of the audit. It is read through a single guarded path, and every outbound message passes through a disclosure guard. |
-| 2 | **Server-side RBAC with ownership and field-level rules** | §2.4, NFR-SEC-01, NFR-SEC-05 | Permission policies plus resource checks ("own audits", "owning Sales user"). Responses are shaped per role, not just filtered in the UI. |
-| 3 | **Strict workflow gates.** Payment unlocks scheduling, a High research finding needs a Reviewer, and the reviewer cannot be the auditor. | FR-FIN-03, FR-RES-03, FR-REV-03, AC 1, 6 | Each aggregate has an explicit state machine with guard conditions, enforced in the domain layer. |
-| 4 | **Offline auditor app.** GPS, camera, original capture times, and 500 photos syncing in the background. | FR-VIS-06, FR-AUD-05, NFR-PER-02/04 | The API exposes a sync-first contract (audit package download plus an idempotent operation upload), with resumable media upload. |
-| 5 | **PII, KYC and compliance.** Field encryption, KMS keys per region, signed 5-minute links, watermarking, consent, data subject requests (DSR) and retention. | NFR-PII-*, NFR-KYC-* | Envelope encryption, an object-storage pipeline with virus scan, a consent check before PII writes, and retention jobs. |
-| 6 | **Per-client data region.** An EU client's data stays in the EU. | NFR-PII-07, NFR-BAK-05 | A regional "cell" deployment model. Build one cell first, but keep it cell-ready from day one. |
-| 7 | **Tamper-evident trail.** Append-only for 7 years, with a hash per response. | §5.5 | An audit-log table that only accepts inserts, a hash chain, and response hashes on submit. |
-| 8 | **More audit types later** | §1.2 | Audit type, questionnaire template, rate card and rules are data, not code. |
+A customised CRM for the consultancy. It manages clients from lead to payment, allocates **internal and external auditors**, and tracks each audit until it closes.
 
-## 2. Architectural style: modular monolith
+The audit itself is performed on the scheme's own portal, such as Sedex or Worldly (Higg). The portal holds the questionnaire, evidence, findings and official report. The CRM holds a reference to that record and tracks its progress.
 
-One deployable **.NET Web API**, split internally into **bounded-context modules**, each with its own PostgreSQL schema. With six roles, about 200 concurrent users and one team, microservices would add operational cost without benefit. The module boundaries keep the option to extract a module later, for example Commercial if the Electemb CRM ends up owning it.
+| The CRM owns | The audit portal owns |
+|---|---|
+| Leads, clients, contacts, KYC, consent | Self-assessment and questionnaire |
+| Client research and Go / No-go | Audit answers, evidence and scoring |
+| Quotations, agreements, invoices, payments | Findings and corrective action content |
+| Auditor pool, qualifications, availability, allocation | Official audit report |
+| Audit dates, visit confirmation, status, deadlines | Scheme-side submission and publication |
+| External auditor terms, fees and expenses | |
+
+### 1.2 Changes from SRS v1.0
+
+SRS v1.0 described a system in which the audit is performed. This table summarises what [SRS v2.0](SRS.md) changed.
+
+| SRS area | Treatment | Reason |
+|---|---|---|
+| Enrollment, KYC, consent (FR-ENR-*) | **Keep**, and add leads and follow-ups | Core CRM |
+| Client research (FR-RES-*) | **Keep** | Consultancy's own decision |
+| Quotation, agreement (FR-QT-*) | **Keep**, priced per scheme | Core CRM |
+| Proforma, payment, invoice (FR-FIN-*) | **Keep** | Core CRM |
+| Scheduling, allocation (FR-SCH-*) | **Keep and extend** to external auditors | Main purpose of the system |
+| Visit tracking (FR-VIS-01, 02, 05) | **Simplify:** check-in/out from a phone browser, plus expenses. Selfie off by default | Confirms attendance and lifts date secrecy |
+| Meeting log, attendee signatures, offline (FR-VIS-03, 04, 06) | **Remove** | Audit records belong on the portal |
+| Questionnaire builder (FR-QB-*) | **Remove** | On the portal |
+| Audit execution (FR-AUD-*) | **Remove** | On the portal |
+| Non-conformities, CAP (FR-NC-*, FR-CAP-*) | **Reduce to a tracker:** reference, severity, due date, status, reminders | Content is on the portal |
+| Report review (FR-REV-01 to 03) | **Simplify:** internal quality check, set per scheme | Reviewer still cannot be the auditor |
+| Report PDF and evidence pack (FR-REV-04) | **Remove.** Store a copy of the portal report if permitted | Report comes from the portal |
+| Release, portal reference (FR-REV-05, 06) | **Keep**, for every scheme | Tracking |
+| Offline auditor app, photo sync, device wipe (NFR-PER-02, 04, part of NFR-SEC-03) | **Remove** | No fieldwork is captured here |
+| Security, PII, KYC, backup, audit trail (§5) | **Keep**, except response hashing | CRM still holds KYC and personal data |
+| Audit types other than Higg FEM (§1.2 exclusion) | **Now in scope** | Multiple portals |
+
+### 1.3 Assumptions to confirm
+
+1. The CRM serves one consultancy, not several customers on a shared platform.
+2. Advising factories is not part of phase 1. The customer has yet to decide on it (D3).
+3. Portal status and references are entered by hand in version 1, mainly by the auditors.
+4. Auditors use the CRM in a phone browser, and no native app is needed.
+
+## 2. What shapes this design
+
+| # | Driver | Refs | Consequence |
+|---|---|---|---|
+| 1 | **Allocation across internal and external auditors** | FR-SCH-05 to 07 | One auditor pool with an engagement type. Qualifications are held per scheme. External auditors also have terms, fees and restricted access |
+| 2 | **Several schemes and portals** | §1.1 | Schemes, stages, required qualifications and deadlines are data, not code |
+| 3 | **Secret audit dates** | FR-SCH-03/04, AC 2, 3 | Exact dates are stored apart and read through one guarded path. Outbound messages pass a disclosure guard |
+| 4 | **Workflow gates** | FR-FIN-03, FR-RES-03, FR-REV-03 | State machines with guards in the domain layer |
+| 5 | **Role, ownership and field-level access** | §2.4, NFR-SEC-01/05 | Permissions, resource checks and role-specific responses |
+| 6 | **PII, KYC and compliance** | NFR-PII-*, NFR-KYC-* | Encryption, short-lived file links, consent checks, retention |
+| 7 | **Audit trail** | §5.5 | Append-only log with a hash chain and restricted values redacted |
+
+## 3. Architectural style: modular monolith
+
+One .NET Web API and one worker, split into modules that each have their own PostgreSQL schema.
 
 ```mermaid
 flowchart LR
-  subgraph Clients
-    W[Office web<br/>Next.js SSR]
-    P[Client / Factory portal<br/>Next.js, token links]
-    M[Auditor app<br/>.NET MAUI, offline]
+  subgraph Users
+    W[Office staff]
+    A[Internal and external auditors<br/>phone or desktop browser]
+    P[Clients<br/>token links]
   end
-  subgraph Region cell [Region cell: India primary]
+  subgraph Cloud [India region]
     BFF[Next.js server<br/>BFF + SSR]
-    API[AMS Web API<br/>modular monolith]
+    API[CRM Web API<br/>modular monolith]
     JOB[Worker<br/>jobs + outbox]
-    PG[(PostgreSQL<br/>schema per module)]
-    OBJ[(Object storage<br/>SSE-KMS)]
-    KMS[[KMS / Key Vault]]
+    PG[(PostgreSQL)]
+    OBJ[(Object storage)]
+    KMS[[Key management]]
   end
-  W --> BFF --> API
+  W --> BFF
+  A --> BFF
   P --> BFF
-  M -->|OAuth2 + sync API| API
+  BFF --> API
   API --> PG
   API --> OBJ
   API --> KMS
   JOB --> PG
-  JOB --> EXT[Email · WhatsApp · Push · e-sign · GST IRP · Maps · Electemb CRM]
-  PG -. async replica .-> PG2[(Secondary region replica)]
-  OBJ -. CRR .-> OBJ2[(Secondary region storage)]
+  JOB --> EXT[Email · WhatsApp · e-sign · GST IRP · Maps]
+  A -. perform audit .-> PORTAL[Audit portals<br/>Sedex, Worldly, others]
+  PORTAL -. status and references<br/>entered by hand in v1 .-> BFF
 ```
 
-### 2.1 Modules
+### 3.1 Modules
 
 | Module (schema) | Owns | SRS |
 |---|---|---|
-| `identity` | Users, roles, permissions, 2FA, devices, sessions, portal access tokens | NFR-SEC-02/03 |
-| `clients` | Client (facility), contacts, brand/paying party, KYC documents | FR-ENR-02..04, 06, 08 |
-| `consent` | Consent records, privacy notice versions, DSR requests, retention policies | FR-ENR-05, NFR-PII-* |
-| `enrollment` | Enrollment and its lifecycle | FR-ENR-01, 07 |
-| `research` | Checklist items, risk rating, Go / No-go decision | FR-RES-* |
-| `commercial` | Rate cards, quotation revisions, discount approval, agreement templates, e-sign | FR-QT-* |
-| `billing` | Proforma, payments, credit exceptions, tax invoice (GST/IRN), credit notes, ageing | FR-FIN-* |
-| `scheduling` | Audit (header), communication type, window, **restricted schedule**, auditor profiles, calendar, allocation, rotation | FR-SCH-* |
-| `questionnaire` | Templates, versions, sections, questions, rules (builder) | FR-QB-* |
-| `execution` | Visits, check-in/out, meetings, attendees, travel, responses, evidence, sync | FR-VIS-*, FR-AUD-* |
-| `findings` | NCs, CAPs, CAP verification | FR-NC-*, FR-CAP-* |
-| `review` | Review comments, decisions, report and evidence pack generation, release, Worldly reference | FR-REV-* |
-| `notifications` | Templates, channels, disclosure guard, in-app inbox, outbox dispatch | §3.12 |
-| `auditlog` | Append-only activity log, KYC access log | §5.5, NFR-KYC-05 |
-| `reporting` | Read models and dashboards (SQL views / materialised views) | §6.2 |
-| `shared` | Numbering sequences, masters (countries, currencies, tax rates), settings | §4.3 |
+| `identity` | Users, roles, permissions, 2FA, sessions, client access tokens | NFR-SEC-02/03 |
+| `crm` | Leads, companies, facilities, contacts, KYC documents, activities, follow-ups | FR-LED-*, FR-ENR-02..04, 06, 08 |
+| `consent` | Consent records, notice versions, data subject requests, retention | FR-ENR-05, NFR-PII-* |
+| `enrollment` | Audit request, scheme, scope, lifecycle. Built inside the Clients module (schema `crm`), so one application saves client, facility, consent, KYC and enrollment together | FR-ENR-01, 07 |
+| `research` | Checklist, risk rating, Go / No-go. Built inside the Clients module (schema `crm`), so a decision closes the enrollment and sets the client's risk together | FR-RES-* |
+| `commercial` | Rate cards, business details, quotation revisions, discounts, agreements, client signing link. Built inside the Clients module (schema `crm`), so a quotation reads the enrollment, company and facility directly | FR-QT-* |
+| `billing` | Proforma, payments, credit exceptions, GST invoices, credit notes, ageing. Proformas, payments, credit exceptions, bank accounts, tax invoices, credit notes and ageing are built inside the Clients module (schema `crm`), so signing an agreement and raising its proforma are one transaction | FR-FIN-* |
+| `auditors` | Auditor pool, audit firms, qualifications, availability, conflicts, external terms. Built as its own module (schema `auditors`); it reads companies and schemes through the other modules' contracts | FR-ADR-*, FR-SCH-05 |
+| `scheduling` | Audits, dates, offers, allocation, visits, internal review | FR-SCH-*, FR-VIS-*, FR-REV-* |
+| `portals` | Schemes, portal references, stage history, report copy, findings tracker | FR-PRT-*, FR-NC-*, FR-CAP-*, FR-REV-06 |
+| `payables` | External auditor fees, auditor expenses, approval, payment status | FR-PAY-*, FR-VIS-05 |
+| `notifications` | Templates, disclosure guard, inbox, dispatch | §3.13 |
+| `auditlog` | Append-only activity and file access log | §5.5 |
+| `reporting` | Read models for dashboards | §6.2 |
+| `shared` | Numbering, countries, currencies, tax rates, settings | §4.3 |
 
 **Module rules** (enforced by architecture tests):
-- A module exposes only its `Contracts` project: commands, queries, integration events and DTOs.
-- A module never queries another module's tables. Each one has its own EF Core `DbContext` scoped to its own schema.
-- Cross-module side effects travel as **integration events through the transactional outbox**, for example `PaymentReceived` → Scheduling moves the audit to *Ready to schedule*.
-- Cross-module reads use the other module's query contract, or a read model in `reporting`.
+- A module exposes only its `Contracts` project and never queries another module's tables.
+- Cross-module side effects use integration events through a transactional outbox. For example, `AdvanceSatisfied` makes an audit ready to schedule.
+- Cross-module reads use the other module's query contract or a `reporting` read model.
 
-## 3. Backend (.NET Web API)
+## 4. Auditors and allocation
 
-### 3.1 Solution layout
+### 4.1 Internal and external auditors
+
+| | Internal | External |
+|---|---|---|
+| Relationship | Employee | Freelancer, or supplied by an audit firm |
+| Onboarding | User account, qualifications | Also KYC, signed terms and confidentiality agreement, bank details |
+| Availability | Leave and audit calendar | Declares available dates |
+| Cost | Man-day cost for utilisation reports | Agreed fee per day or per audit, by scheme |
+| After the audit | Expense claim | Fee and expense payable |
+| Access | Own audits | Own audits only. No client pricing, research findings or other auditors |
+
+An external auditor cannot be offered work until terms are signed and KYC is verified. When the engagement ends, access is revoked and history is kept.
+
+Every auditor has **scheme qualifications**: scheme, registration number, valid from and to, and proof document. The system warns before expiry and excludes expired auditors.
+
+### 4.2 Eligibility (FR-SCH-06, AC 4)
+
+An auditor appears in the eligible list only when all of these hold:
+
+1. Qualified for the scheme on the audit date.
+2. Available, with no clashing audit, leave or travel day.
+3. No declared conflict with the facility, its company or its paying party.
+4. Rotation rule met.
+5. For external auditors, onboarding complete and engagement active.
+
+Results are ranked by distance, language and cost. Operations can choose a lower-ranked auditor but cannot bypass these rules.
+
+Research checks for conflicts before any auditor is assigned, so the conflict check runs **again at offer and at acceptance**.
+
+### 4.3 Offer and acceptance (FR-SCH-07)
+
+`Offered → Accepted / Declined / Expired / Withdrawn`
+
+- The offer shows the client, location, scheme, man-days and fee. The auditor must declare any conflict before accepting.
+- For unannounced and semi-announced audits, the offer shows only a date range. The exact date appears **after acceptance**, so an auditor who declines never learns it.
+- A decline needs a reason and returns the audit to Operations. Offers expire after a period set by Admin.
+- Reassignment removes the previous auditor's access at once.
+
+## 5. Audit tracking
+
+### 5.1 Lifecycle
+
+`Awaiting payment → Ready to schedule → Scheduled → In progress → Fieldwork done → Under review → Submitted on portal → Report released → Findings open → Closed`
+
+An audit can also be `Returned` from review, or `Cancelled`.
+
+| Transition | Guard |
+|---|---|
+| To Ready to schedule | Advance received or credit exception approved (AC 1) |
+| To Scheduled | Date set and an auditor has accepted |
+| To In progress | Check-in recorded, or confirmed by Operations with a reason |
+| To Submitted on portal | Portal reference entered. Review approved if the scheme requires it, by someone other than the auditor (AC 6) |
+| To Closed | No findings open in the tracker |
+
+Transitions are intent endpoints, such as `POST /audits/{id}/confirm-fieldwork`, not a generic status update.
+
+### 5.2 Schemes and portals
+
+`portals.scheme` is configuration: name, portal, required qualification, review required (Y/N), findings severities and default due days. Adding a scheme needs no code change.
+
+For each audit the CRM records the portal reference, record link, submission date, publication date and stage history. It also stores a copy of the report where the scheme's terms allow it.
+
+**Portal passwords are never stored in the CRM.** Auditors sign in to each portal with their own account.
+
+Version 1 is manual, with reminders when a stage has not been updated. An `IAuditPortalGateway` port allows an API or file import later if a portal offers one. Screen scraping is not planned.
+
+### 5.3 Findings tracker
+
+Each finding holds the portal reference, a short title, severity, due date and status (`Open → Submitted → Closed`, or `Overdue`). The factory responds on the portal, and the CRM sends reminders and escalates overdue items to Operations.
+
+### 5.4 Visit confirmation
+
+The auditor checks in and out from a phone browser with time and GPS. A check-in more than 500 m from the facility pin is flagged (AC 5). If there is no signal, Operations confirms the visit manually with a reason.
+
+## 6. Secret audit dates
+
+| Audit type | Who can see the exact date before check-in |
+|---|---|
+| Announced | Everyone with access to the audit, and the client |
+| Semi-announced | Operations, the accepted auditor, the Reviewer. The client and Sales see only the window |
+| Unannounced | Operations and the accepted auditor only |
+
+This follows FR-SCH-03/04 and the SRS §2.4 matrix. **Admin and Finance are not on the list for secret dates.**
+
+- **Storage:** the date is held in `scheduling.audit_schedule_restricted`. Only a dedicated database role can read it, through one guarded reader.
+- **Responses:** other roles receive a type with no date field at all, rather than an empty one.
+- **Messages:** every message declares its audience. The disclosure guard blocks unannounced audits to clients and Sales, and exact dates for semi-announced ones.
+- **Audit log:** the log records that the date changed but not its value. Reviewers can read the log, so the values go to a restricted history table instead.
+- **Indirect leaks:** auditor calendars show "Busy" to roles without access. Expenses and payables stay hidden from other roles until check-in. Reports and exports use the same rules.
+
+## 7. Backend
+
+### 7.1 Solution layout
 
 ```
 src/
-  Ams.Api/                      # Host: ASP.NET Core, auth, middleware, OpenAPI, endpoint registration
-  Ams.Worker/                   # Host: background jobs, outbox dispatcher (same code, separate process)
+  Crm.Api/                      # Host: auth, middleware, OpenAPI
+  Crm.Worker/                   # Host: jobs, outbox dispatcher
   BuildingBlocks/
-    Ams.SharedKernel/           # Entity, AggregateRoot, Result, DomainEvent, StronglyTypedId
-    Ams.Infrastructure.Common/  # EF conventions, outbox, encryption, audit interceptor, storage, numbering
+    Crm.SharedKernel/
+    Crm.Infrastructure.Common/  # EF conventions, outbox, encryption, audit log, storage, numbering
+    Crm.Web.Common/             # Permission-based authorization, current user, result-to-HTTP mapping
   Modules/
-    Enrollment/
-      Ams.Enrollment.Domain/        # Aggregates, state machines, invariants (no EF / ASP.NET refs)
-      Ams.Enrollment.Application/   # Command/query handlers, validators, authorization requirements
-      Ams.Enrollment.Infrastructure/# DbContext, EF config, migrations, adapters
-      Ams.Enrollment.Contracts/     # Public DTOs, integration events, query interfaces
-      Ams.Enrollment.Endpoints/     # Minimal API endpoint groups
-    Research/ Commercial/ Billing/ Scheduling/ Questionnaire/ Execution/ Findings/ Review/ ...
-  Shared/
-    Ams.Audit.Engine/           # netstandard/net10: rule evaluation, scoring, completeness. Used by API AND MAUI app
-    Ams.Sync.Contracts/         # Sync DTOs and operation types. Used by API AND MAUI app
+    Scheduling/
+      Crm.Scheduling.Domain/          # Aggregates and state machines
+      Crm.Scheduling.Application/     # Handlers, validation, authorization
+      Crm.Scheduling.Infrastructure/  # DbContext, migrations, adapters
+      Crm.Scheduling.Contracts/       # Public DTOs, events, query interfaces
+      Crm.Scheduling.Endpoints/
+    Clients/                          # Built: leads, companies, contacts, KYC documents, facilities, enrollments, consent, client links, client research, rate cards, quotations, agreements, proformas, payments, tax invoices, credit notes (schema crm)
+    Portals/                          # Built so far: the scheme catalogue (Domain, Contracts, Infrastructure)
+    Auditors/                         # Built: audit firms, auditors, qualifications, conflicts, leave and availability (schema auditors)
+    Billing/ Payables/ ...
 tests/
-  Ams.ArchitectureTests/        # NetArchTest: module boundaries, layer rules
-  Ams.<Module>.UnitTests/
-  Ams.IntegrationTests/         # WebApplicationFactory + Testcontainers PostgreSQL
-  Ams.AcceptanceTests/          # SRS §6.3 acceptance criteria, one test per criterion
+  Crm.ArchitectureTests/
+  Crm.<Module>.UnitTests/
+  Crm.IntegrationTests/         # Testcontainers PostgreSQL
+  Crm.AcceptanceTests/          # One test per retained SRS criterion
+web/                            # Next.js
 ```
 
-### 3.2 Key libraries
+### 7.2 Key libraries
 
-| Concern | Choice | Note |
-|---|---|---|
-| API | ASP.NET Core Minimal APIs + endpoint groups, built-in OpenAPI | The generated OpenAPI is the source for the TypeScript client |
-| Data | EF Core + Npgsql; Dapper for heavy read/report queries | Snake-case naming, schema per module |
-| CQRS dispatch | Small in-house dispatcher, or Wolverine | Avoid MediatR/AutoMapper, which now need commercial licences; use **Mapperly** (source-generated) for mapping |
-| Validation | FluentValidation | |
-| State machines | `Stateless` library inside aggregates | Guards in the domain, transitions emit domain events |
-| Auth server | ASP.NET Core Identity + **OpenIddict** | Self-hosted OIDC: password, TOTP 2FA, Google/Microsoft SSO, refresh tokens for the device app |
-| Jobs | Hangfire (PostgreSQL storage) in `Ams.Worker` | Reminders, expiry alerts, retention, report generation, outbox |
-| PDF | QuestPDF (check licence tier) or headless Chromium HTML→PDF | Client-branded report (FR-REV-04) |
-| Excel import | ClosedXML | FR-QB-07 |
-| Rules | JsonLogic (`json-everything`) | Same rule JSON and the **same C# library** (`Ams.Audit.Engine`) evaluated offline in the MAUI app and on the server |
-| Resilience | `Microsoft.Extensions.Http.Resilience` (Polly) | WhatsApp, e-sign, IRP, CRM calls |
-| Observability | OpenTelemetry + Serilog with a PII-masking enricher | NFR-PII-09: no raw PII in logs |
-| Testing | xUnit, Testcontainers, Verify, NetArchTest | |
-
-### 3.3 Authorization model (NFR-SEC-01, §2.4)
-
-Three layers, all on the server:
-
-1. **Permissions:** the §2.4 matrix encoded as permission constants (`Enrollment.Create`, `Research.Approve`, `Schedule.ReadExactDate`, `Kyc.ViewUnmasked`…). Roles map to permissions in seed data that Admin can view but not loosen below the SRS baseline. Endpoints declare `.RequirePermission(...)`.
-2. **Resource ownership:** `IAuthorizationHandler`s for "own audits" (auditor assigned), "owning Sales user", and Reviewer ≠ Auditor (FR-REV-03). They are evaluated in application handlers against the loaded aggregate.
-3. **Field-level shaping:** query handlers project to **role-specific DTOs**. Example: `AuditSummaryForSales` has no `PlannedDate` property at all, rather than having it set to null. What a role must not see does not exist in the response type it receives.
-
-PII masking (`98XXXXXX45`) happens in projection. Unmasked views go through an explicit `Reveal` endpoint that requires a reason and writes to the audit log (§2.4 note, NFR-KYC-05, AC 7).
-
-### 3.4 Secret audit dates (drivers 1 and 2)
-
-- `scheduling.audit` holds the communication type and the **window** (`window_start`, `window_end`), which can be disclosed for semi-announced audits.
-- `scheduling.audit_schedule_restricted (audit_id, planned_date, …)` holds the **exact date**. Only `IRestrictedScheduleReader` reads it, and that reader checks `Schedule.ReadExactDate` plus assignment (Operations, the assigned auditor, and the Reviewer for semi-announced audits only).
-- Defence in depth: a separate PostgreSQL role is the only one granted `SELECT` on that table. The general app connection cannot read it. Two connection strings, one used only by the reader.
-- **Disclosure guard** in `notifications`: every message declares an audience (`Client`, `Sales`, `Internal`…) and the data it carries. Before check-in, the guard rejects any message for an unannounced audit addressed to the client or Sales, and rejects any client-facing message on a semi-announced audit that contains `planned_date`. Templates receive a typed model with no date field for these audiences.
-- Unannounced audits are invisible in the client portal until `Visit.CheckedIn` (FR-SCH-04).
-- Acceptance tests AC 2 and AC 3 assert this across email, WhatsApp, portal and API responses.
-
-### 3.5 Workflow and state machines
-
-Each lifecycle in SRS §4.2 is an aggregate with a `Stateless` machine:
-
-| Aggregate | Notable guards |
+| Concern | Choice |
 |---|---|
-| Enrollment | Submit requires consent recorded (FR-ENR-05) and no duplicate tax ID or Higg ID (FR-ENR-06) |
-| ResearchCase | Decide `Go` requires every checklist item checked. Any High item requires a Reviewer approval first (FR-RES-03). No-go → event closes the enrollment and notifies Sales |
-| Quotation | Created only after a Go decision (FR-QT-01). A discount above the limit → `PendingApproval`. Acceptance locks the revision (FR-QT-05) |
-| Audit | `AwaitingPayment → ReadyToSchedule` only on `AdvanceSatisfied` or `CreditExceptionApproved` (FR-FIN-03, AC 1). `Scheduled` requires an accepted auditor. `Submitted` requires completeness (FR-AUD-04). `Approved` requires reviewer ≠ auditor |
-| NC | Due date defaults from severity settings (FR-CAP-03). A Hangfire job moves it to `Overdue` |
-| Consent | Withdrawal publishes `ConsentWithdrawn`, and processors for that purpose stop (AC 8) |
+| API | Minimal APIs with built-in OpenAPI, which generates the TypeScript client |
+| Data | EF Core + Npgsql; Dapper for heavy reports |
+| Dispatch and mapping | Small in-house dispatcher or Wolverine; Mapperly |
+| Validation | FluentValidation |
+| State machines | `Stateless`, inside aggregates |
+| Sign-in | ASP.NET Core Identity for credentials, lockout and TOTP. The API issues its own short-lived JWT access tokens and single-use refresh tokens (see §7.3). OpenIddict is deferred until a third party needs OAuth; optional Google / Microsoft sign-in later |
+| Jobs | Hangfire with PostgreSQL storage |
+| PDF (quotations, agreements, invoices) | QuestPDF (check licence tier) or headless Chromium |
+| Excel import (leads, clients, auditors) | ClosedXML |
+| Resilience | `Microsoft.Extensions.Http.Resilience` |
+| Observability | OpenTelemetry + Serilog with PII masking |
+| Testing | xUnit, Testcontainers, NetArchTest, Playwright |
 
-Transitions are exposed as **intent endpoints** (`POST /audits/{id}/submit`, `/approve`, `/return`), not generic `PATCH status`.
+### 7.3 Roles and authorization
 
-### 3.6 Auditor eligibility (FR-SCH-05/06, AC 4)
+Three kinds of account: **Employee** (staff, including internal auditors), **Auditor** (external) and **Customer**. A role can be held by one kind only.
 
-`EligibleAuditorsQuery` filters in SQL, then ranks:
-qualified for the audit type with approval not expired → not on leave and no clashing audit or travel days → **no declared conflict** for the client → **rotation rule** (last audit of this client older than the Admin-set period) → ranked by distance from base (PostGIS `ST_Distance`) and language match.
+Roles: Admin, Sales & Marketing, Operations, Finance, Reviewer, Internal Auditor, **External Auditor**, and **Customer** (reserved for the customer app and website; no permissions yet).
 
-### 3.7 Questionnaire engine (FR-QB-*, FR-AUD-*)
+**Sign-in flow.** Password first. If the account or one of its roles requires two-factor authentication, the API answers with a 5-minute challenge instead of tokens, and the client completes it with an authenticator code or a recovery code. A user can tick "remember this device": the device then skips the code step for the number of days an administrator sets in the security policy (0 to 90; 0 turns it off). Shortening the period applies to devices already remembered.
 
-- The template is edited as normal tables (`template`, `section`, `question`, `option`, `rule`) for the builder UI.
-- **Publish** freezes a version into an immutable `template_version.definition jsonb` snapshot with a content hash. An audit stores `template_version_id` and never moves (FR-QB-06, AC 10).
-- Applicability and NC rules are **JsonLogic** expressions over `{ facility: {...}, answers: {...} }`. The device evaluates them offline. The server re-evaluates them on submit and is authoritative.
-- `execution.response` holds one row per question: the self-assessment answer, the verified answer (`jsonb`), verification status, comment, evidence refs and `captured_at`. On submit, each response gets `sha256(canonical_json)` stored, with an audit-level hash of all response hashes, for tamper evidence (§5.5).
-- Scoring (FR-AUD-06) is a pure function over the definition and responses. It lives in `Ams.Audit.Engine`, so the auditor app shows live progress and score with exactly the server's logic. The web needs scores only after submit, so it reads them from the API and no TypeScript copy is needed.
+**Sessions.** Access tokens last 5 minutes. Refresh tokens are single-use and rotate; replaying one ends the session. A session ends after 30 idle minutes or 12 hours, both configurable. Each request checks that its session is still alive, so sign-out, suspension and a role change take effect at once.
 
-### 3.8 Offline sync contract (driver 4)
+**Clients.** The web application, a future mobile app and partner systems use the same `/api/v1` endpoints and say what they are in `X-Client-Type`. Tokens are returned in the response body; the Next.js server keeps them in an encrypted httpOnly cookie.
 
-The API is designed for offline use. The client is the .NET MAUI auditor app (§4A); the same contract would also serve Sai Smart Audit if that is ever required.
+1. **Permissions** follow the SRS §2.4 matrix, tightened by §6. Endpoints declare the permission they need.
+2. **Ownership checks** cover the auditor's own audits, the owning Sales user, and reviewer ≠ auditor.
+3. **Role-specific responses** leave out what a role must not see.
 
-- `GET /sync/audits` → list of assigned audits with ETags.
-- `GET /sync/audits/{id}/package` → template snapshot, facility profile and GPS pin, self-assessment answers, existing responses and NCs, and the restricted date (the auditor is entitled to it).
-- `POST /sync/audits/{id}/ops` → a batch of **client-generated operations**, each with a UUID, `type`, `payload`, `captured_at` (device time) and `device_id`. The server applies them **idempotently**: an op ID it has already seen is a no-op. Original capture times are kept (FR-VIS-06). One auditor writes each audit, so conflicts are rare. The rule is last-write-wins on `captured_at` per response. Ops arriving after the audit is submitted are rejected and reported back.
-- **Media:** the device compresses to ≤1.5 MB with EXIF kept (NFR-PER-04). It requests a presigned **multipart / resumable** upload into a quarantine bucket, uploads in the background, then confirms. The server scans the file, extracts EXIF GPS and time, and links it as evidence.
-- **Device binding and remote wipe** (NFR-SEC-03): the device registers a key pair at first login. Refresh tokens are bound to the device. Admin can revoke a device, and the next sync returns `410 Wiped`, which tells the app to erase its local store.
+Two-factor sign-in is mandatory for Admin, Finance and Reviewer (NFR-SEC-02). It also covers Operations, who see secret dates, and External Auditors, who are outside the organisation.
 
-### 3.9 Files, KYC and encryption (NFR-KYC-*)
+PII is masked by default. A full view needs a reason and is logged (AC 7).
 
-- **Upload:** presigned PUT to a `quarantine/` prefix, then a scan job (ClamAV container), then promotion to `kyc/` or `evidence/` with the type and size checked: PDF/JPG/PNG, ≤20 MB (NFR-KYC-06). Files never touch the API server disk.
-- **At rest:** object storage SSE-KMS (AES-256) with **a key per region** (NFR-KYC-03).
-- **Field-level encryption** (NFR-KYC-02): envelope encryption. A data key per region is wrapped by KMS and cached briefly in memory, and an EF Core value converter stores AES-GCM ciphertext with a key-version prefix. Searchable or unique encrypted fields (KYC doc number, bank account) also store an **HMAC blind index** for equality lookups and duplicate checks. Key rotation re-wraps data keys yearly. Re-encryption runs as a background job.
-- **Download:** `POST /kyc/{id}/view` with a reason → audit log → a watermarked copy (user and time stamped on the PDF or image) is generated on the fly and streamed, or written to a short-lived object. A **5-minute** signed URL is returned (NFR-KYC-04).
+### 7.4 Clients and duplicates
 
-### 3.10 Audit trail (§5.5)
+A **company** has one or more **facilities**, and an optional **paying party** covers a brand that pays for the audit.
 
-- An EF Core `SaveChanges` interceptor writes one `auditlog.entry` per changed entity: actor, action, entity, before/after JSON (PII fields masked or encrypted), IP, correlation ID and time. It is written **in the same transaction**.
-- Logins, exports and file views are logged explicitly.
-- The table is **append-only**: the app DB role has `INSERT`/`SELECT` only, and a trigger blocks `UPDATE`/`DELETE`. Each row stores `prev_hash` and `hash` (a chain per partition), and a nightly job verifies the chain. Partitioned monthly; 7-year retention with cold partitions archived to object storage.
+SRS v1.0 rejected a repeated GSTIN, but factories of one company in the same state can share one. GSTIN is therefore matched at **company** level and offers to add a facility. The scheme's facility ID stays unique per facility.
 
-### 3.11 Notifications and integrations
+### 7.5 Billing and payables
 
-- Domain or integration events → a **notification rule** (event → audience → channels, per §3.12) → **disclosure guard** → rendered template (per locale) → rows in the `outbox` → the Worker dispatches with retries.
-- Channels: SMTP email, **WhatsApp Business Cloud API** (approved templates), push (FCM/APNs), and in-app (table + SignalR to the web).
-- Integration adapters sit behind ports in Infrastructure: `ICrmGateway` (Electemb CRM), `IESignProvider`, `IEInvoiceProvider` (GST IRP via a GSP), `IGeocoder`, `IMessageChannel`. This keeps the open CRM question (D2) contained.
+- **Receivables:** proforma, part payments, GST tax invoice, IRN when required, credit notes and ageing.
+- **Payables:** accepting an offer fixes the fee. The payable is raised after fieldwork, then approved by Operations and marked paid by Finance. Tax deduction rules for external auditors need the accountant's input.
+- **Margin:** revenue less auditor fees and expenses per audit, visible to Admin and Finance only.
+- **Numbering:** gap-free sequences allocated in the business transaction, in the SRS §4.3 formats. Audit numbers stay `AUD-YYYY-NNNN` for all schemes.
 
-### 3.12 Numbering (§4.3)
+### 7.6 Files, KYC and encryption
 
-`shared.number_sequence (doc_type, period_key, next_value)` is incremented with `SELECT … FOR UPDATE` inside the business transaction. It is gap-free for tax documents, as GST requires. Formats are configurable: `ENR-{yyyy}-{0000}`, `INV-{fy}-{000}` with FY `2026-27`, matching the Electemb CRM. Invoice numbering stays with whichever system issues invoices (D2).
+- Uploads go straight to a quarantine area, are virus scanned, then released. PDF, JPG and PNG up to 20 MB (NFR-KYC-06).
+- Files are encrypted at rest. ID and bank numbers are also encrypted at field level, with a blind index for matching. Keys rotate yearly.
+- Downloads are watermarked, use a 5-minute link, and need a logged reason for KYC.
+- External auditors' KYC and bank details get the same protection as clients'.
 
-## 4. Frontend (Next.js, SSR)
+### 7.7 Audit trail
 
-### 4.1 Shape
+Each change is logged in the same transaction with user, time, IP and before/after values. PII is masked and secret dates are redacted (§6). The table is append-only, partitioned monthly, hash-chained and kept for 7 years.
 
-- **Next.js App Router** with React Server Components for list and detail pages. Data is fetched on the server from the API, which serves the 2-second target (NFR-PER-01) and keeps tokens off the browser.
-- **BFF pattern:** the Next.js server holds the OIDC session in an encrypted **httpOnly cookie** (Auth.js or a custom OpenIddict client). The browser never sees access tokens. Mutations go through **Server Actions** or `/api` route handlers that forward to the .NET API with the bearer token. The 30-minute idle timeout (NFR-SEC-03) is enforced in middleware and by refresh-token sliding.
-- **Typed API client** generated from the .NET OpenAPI document (`openapi-typescript` + `openapi-fetch`, or Orval). Regenerated in CI, and the build fails on drift.
-- **Client-side interactivity** uses TanStack Query for interactive grids, calendars and the questionnaire builder.
-- **UI:** Tailwind + shadcn/ui (Radix, accessible), themed with ElectEmb tokens (navy `#1B2B4B`, teal `#0DBFB0`, IBM Plex Sans). WCAG 2.1 AA, usable at 360 px (NFR-USE-01).
-- **Forms:** react-hook-form + zod. Zod schemas are generated from OpenAPI where practical.
-- **i18n:** `next-intl` from day one (English only at launch; Tamil, Hindi, Bengali and Vietnamese later). The API returns codes and enums; the UI translates them. Questionnaire text is stored per locale in the template.
+### 7.8 Notifications
 
-### 4.2 Route areas
+Event → audience and channel → disclosure guard → template → outbox → worker with retries. Channels are in-app, email and WhatsApp Business. SRS §3.13 lists the events.
+
+## 8. Frontend (Next.js)
+
+- Server Components for list and detail pages, targeting 2 seconds (NFR-PER-01).
+- The Next.js server holds the session in an encrypted httpOnly cookie, so tokens never reach the browser. 30-minute idle timeout.
+- Tailwind + shadcn/ui with ElectEmb tokens, WCAG 2.1 AA, usable at 360 px. `next-intl` from the start, English at launch.
 
 ```
 web/src/app/
-  (auth)/login, 2fa, forgot-password
-  (office)/                       # staff, role-aware navigation
+  (auth)/
+  (office)/
     dashboard/
+    leads/  companies/[id]/  facilities/[id]/  follow-ups/
     enrollments/[id]/  research/  quotations/[id]/
-    billing/proformas  invoices  payments  ageing/
-    audits/[id]/  schedule/calendar  auditors/
-    questionnaires/[templateId]/versions/[v]/builder
-    reviews/[auditId]/
-    findings/ (NCs, CAP verification)
-    admin/ users roles settings rate-cards retention dsr audit-log
+    billing/  payables/
+    audits/[id]/  allocation/  calendar/
+    auditors/[id]/  audit-firms/
+    reviews/  findings/
     reports/
-  portal/[token]/                 # client / factory portal: no account, scoped token (FR-CAP-01)
-    enrollment/  agreement/  caps/  reports/  consent/
-  enroll/[linkToken]/             # public enrollment link (FR-ENR-01)
+    admin/ users roles schemes rate-cards settings retention audit-log
+  (auditor)/                    # Mobile-first, internal and external
+    offers/  my-audits/[id]/  availability/  expenses/  profile/
+  client/[token]/               # Scoped, expiring links, no account
+    enrollment/  agreement/  date-confirmation/  report/  consent/
 ```
 
-- **Portal access:** a random 256-bit token is stored **hashed**. It is scoped to one subject and set of purposes (CAP for audit X, report release Y), expires, can be revoked, and can require an email or WhatsApp OTP for sensitive actions. The portal UI must never render data the token's scope does not allow; the API enforces the same scope.
-- Client branding applies only to client-facing outputs (portal, PDF report). The office UI stays ElectEmb (§2.6).
+## 9. Data
 
-## 4A. Auditor app (.NET MAUI, separate project)
+- PostgreSQL 17 (managed) with `postgis` for distance and `citext`. One schema and one migration history per module.
+- UUIDv7 keys, business numbers in separate columns, optimistic concurrency on `xmin`.
+- Database roles: `crm_app`, `crm_restricted_reader` (secret dates), `crm_auditlog_writer` (insert-only), `crm_migrator`.
+- A nightly job applies the retention policies.
 
-A cross-platform **.NET MAUI** app for Android 10+ and iOS 15+, in its own solution and release cycle (`mobile/`). It talks to the API only through the sync contract (§3.8). It is not used for office screens.
+**Main new or changed entities**
 
-**Why MAUI here:** the team stays in one language, and the app **references the same C# assemblies as the server**: `Ams.Audit.Engine` (JsonLogic rules, scoring, completeness checks) and `Ams.Sync.Contracts`. Rules evaluated offline are the same code the server uses to validate on submit, so the two cannot drift.
-
-| Concern | Approach |
+| Entity | Key fields |
 |---|---|
-| Structure | MVVM with `CommunityToolkit.Mvvm`, Shell navigation, `CommunityToolkit.Maui` |
-| Local store | **SQLite** (`sqlite-net-pcl` or EF Core SQLite), encrypted with **SQLCipher**; the key is held in `SecureStorage` (Android Keystore / iOS Keychain) |
-| Data held | Downloaded audit packages, responses, NCs, visit records, and a pending **operation queue** (UUIDv7 op IDs, `captured_at` from the device clock plus a server time offset recorded at last sync) |
-| Questionnaire UI | Rendered from the template-version snapshot: one control per question type (FR-QB-02). Visibility is driven by `Ams.Audit.Engine`. Auto-save on every change (FR-AUD-05) |
-| GPS / check-in | `Geolocation` (MAUI Essentials) with high accuracy and a timeout. Distance to the facility pin is shown on device; the server computes the authoritative 500 m flag |
-| Camera / photos | `MediaPicker` (or CameraView from the toolkit for the selfie). **Re-encode with SkiaSharp to ≤1.5 MB, then copy the EXIF block back** with an EXIF library (for example `MetadataExtractor` to read, plus a writer). Re-encoding drops EXIF by default and NFR-PER-04 needs time and GPS kept |
-| Signatures | `DrawingView` (Community Toolkit) for attendees and the closing-meeting NC sign-off (FR-VIS-04, FR-NC-03) |
-| Background upload | Platform-specific: Android **WorkManager** (or a foreground service with a progress notification); iOS **`NSURLSession` background transfer**. Chunked, resumable, presigned uploads. This is the most platform-specific code in the app; budget for it |
-| Auth | OIDC Authorization Code + PKCE against OpenIddict via `WebAuthenticator`. Refresh token in `SecureStorage`, **bound to a device key pair** created at first login |
-| Remote wipe | On `410 Wiped` or a revoked device: delete the SQLite DB, the media cache and the secure-storage keys, then sign out |
-| Offline start | Downloaded audits open from local SQLite only, with no network call on the open path (NFR-PER-02: <3 s) |
-| i18n | `.resx` resources plus per-locale questionnaire text from the snapshot |
-| Distribution | Play Store and App Store (or MDM / enterprise channel). CI on GitHub Actions with a macOS runner for the iOS build; Firebase / TestFlight for testers |
-| Push | FCM (Android) and APNs (iOS) through `Plugin.Firebase` or a direct APNs integration, for "Auditor assigned" and "Report returned" |
+| Lead / Activity | source, owner, stage, next follow-up |
+| Company / Facility | GSTIN or tax ID / address, pin, scheme facility IDs, data region |
+| Scheme | portal, required qualification, review required, due-day defaults |
+| Auditor | type (internal / external), firm, base location, languages, status |
+| Auditor qualification | scheme, registration number, validity, proof |
+| Auditor terms | fee basis, rate, currency, agreement file, validity |
+| Audit offer | audit, auditor, fee, status, conflict declaration, expiry |
+| Portal record | audit, reference, link, stage, submission and publication dates, report file |
+| Finding | portal reference, title, severity, due date, status |
+| Payable | auditor, audit, fee, expenses, tax, status |
 
-**MAUI risks to plan for:**
+## 10. Data residency
 
-- Background transfer and EXIF preservation are not built into MAUI and need platform code on Android and iOS. Prototype both in the first phase 2 sprint.
-- Building iOS requires a Mac (local or CI runner) and an Apple Developer account.
-- MAUI UI performance on low-end Android phones with long questionnaires: use virtualised `CollectionView`, one section per page, and test on a budget device early.
+Version 1 runs in India, with replication to a second Indian region. Every client carries a `data_region`.
 
-## 5. Data (PostgreSQL)
+NFR-PII-07 keeps EU client data in the EU, but regions are scheduled for phase 4. Until an EU deployment exists, the system **blocks enrollment of clients assigned to the EU region** unless their agreement allows transfer. The EU deployment uses the same build with its own database, storage and keys.
 
-- **Version:** PostgreSQL 17 (managed), with extensions `postgis` (pins, distance), `pgcrypto`, `citext`, and `pg_partman` for log partitions.
-- **One database, one schema per module**, one EF Core migrations history per module. Primary keys are UUIDv7 (time-ordered, safe for offline client generation). Business numbers are separate columns.
-- **Conventions:** `created_at/by`, `updated_at/by`, a `xmin`-based optimistic concurrency token, soft delete only where retention requires it.
-- **jsonb** for template snapshots, answers, fee-line breakdowns and audit-log before/after. Relational tables for anything filtered or joined.
-- **Distance check** (FR-VIS-01, AC 5): `ST_DistanceSphere(checkin_point, facility_pin) > 500` sets `visit.distance_flag`. The flag shows on the audit and in review.
-- **Reporting** (§6.2): materialised views in a `reporting` schema, refreshed by Hangfire. Dashboards read only from these.
-- **Retention** (NFR-PII-06): a `consent.retention_policy` table lists data type, period and action (delete or anonymise). A nightly job applies it and logs what it did.
-- **DB roles:** `ams_app` (normal), `ams_restricted_reader` (exact dates), `ams_auditlog_writer` (insert-only), `ams_migrator` (DDL, CI only).
+## 11. Infrastructure and operations
 
-## 6. Data residency: regional cells (NFR-PII-07, NFR-BAK-05)
-
-The plan is a **cell per data region**. A cell is the full stack (API, Worker, PostgreSQL, object storage, KMS keys) deployed in a region pair: India primary with an India secondary, and an EU primary with an EU secondary.
-
-- **Global plane** (lives in the India cell, replicated read-only to other cells): staff users and roles, settings, rate cards, questionnaire templates, and the **client directory** (`client_id → region`).
-- **Regional plane:** everything belonging to a client (contacts, KYC, enrollments, audits, evidence, invoices).
-- The Next.js BFF resolves the region from the client directory and calls the matching regional API. Cross-region dashboards fan out and aggregate only non-PII metrics.
-- **Phasing:** phases 1–3 run a single India cell, but the code already treats `data_region` as routing data, avoids cross-client joins in transactional paths, and keeps regional keys and buckets configurable. Phase 4 adds the EU cell by deploying the same artifacts, with no rewrite.
-
-## 7. Infrastructure and operations
-
-| Concern | Proposal (Azure shown; AWS equivalents in brackets) |
+| Concern | Proposal (Azure; AWS is equally viable) |
 |---|---|
-| Compute | Azure Container Apps: `api`, `worker`, `web` (Next.js standalone), `clamav` [ECS Fargate] |
-| Database | Azure Database for PostgreSQL Flexible Server, zone-redundant HA, **35-day PITR** (NFR-BAK-02), **cross-region read replica** for RPO ≤15 min (NFR-BAK-04) [RDS/Aurora PostgreSQL] |
-| Regions | Central India primary + South India secondary; EU cell West Europe + North Europe [ap-south-1 / ap-south-2; eu-central-1 / eu-west-1] |
-| Files | Blob Storage GRS/object replication, SSE with customer-managed keys [S3 + CRR + SSE-KMS] |
-| Keys and secrets | Key Vault per region, separate backup keys (NFR-BAK-03) [KMS + Secrets Manager] |
-| Edge | Front Door + WAF, TLS 1.2+, HSTS (NFR-SEC-04) [CloudFront + WAF] |
-| Monthly backups | Long-term retention job: logical dump → immutable storage for 12 months |
-| Observability | OpenTelemetry → Application Insights / Grafana; alerts on breach signals (mass export, repeated KYC reveals, auth anomalies) to Admin within 1 hour (NFR-PII-08) |
-| IaC / CI/CD | Bicep or Terraform; GitHub Actions: build → unit tests → Testcontainers integration tests → OpenAPI client drift check → container scan → deploy to staging → Playwright e2e → manual gate to prod |
-| DR | Runbook and scripted restore into the secondary region; quarterly drill with signed report (NFR-BAK-06, AC 9) |
-| Security | OWASP ZAP baseline in CI, dependency and SAST scanning, annual pen test (NFR-SEC-06) |
+| Compute | Container Apps: `api`, `worker`, `web`, `clamav` |
+| Database | PostgreSQL Flexible Server, zone-redundant, 35-day point-in-time recovery, cross-region replica |
+| Regions | Central India primary, South India secondary |
+| Files and keys | Blob Storage with replication; Key Vault, separate backup keys |
+| Edge | Front Door + WAF, TLS 1.2+, HSTS |
+| Recovery | RPO 15 minutes, RTO 4 hours, quarterly drill, monthly backups kept 12 months |
+| CI/CD | GitHub Actions: build, tests, API client drift check, scans, staging, end-to-end tests, manual production gate |
+| Monitoring | OpenTelemetry, with alerts on mass export, repeated KYC views and sign-in anomalies |
 
-Availability target 99.5% (NFR-PER-03): achievable with zone-redundant DB plus 2+ replicas of each container.
-
-## 8. Mapping to release phases (SRS §6.4)
+## 12. Release phases
 
 | Phase | Build |
 |---|---|
-| **0: Foundations** (before phase 1) | Repo, solution skeleton, CI/CD, IaC for the India cell, identity (OpenIddict, 2FA, roles/permissions), audit log, outbox and notifications core, file pipeline with scan, field encryption, numbering, Next.js shell with BFF auth and design system, i18n scaffolding |
-| **1: Commercial** | clients, consent, enrollment (including public link), research, commercial (rate card, revisions, agreement, e-sign), billing (proforma, payments, credit exception, GST invoice + IRN) |
-| **2: Audit operations** | scheduling (restricted dates, eligibility, calendar), questionnaire builder and versioning, sync API, **MAUI auditor app** (sprint 1 spike: background upload + EXIF on both platforms), visits, execution, NCs |
-| **3: Closure and quality** | CAP portal, review and return, PDF report, evidence ZIP, release, dashboards |
-| **4: Compliance hardening** | DSR workflow, retention automation, EU cell, pen test, restore drill sign-off |
+| **0: Foundations** | Solution skeleton, CI/CD, sign-in and roles, audit log, outbox, file pipeline, encryption, numbering, web shell |
+| **1: CRM and commercial** | Leads, companies, facilities, KYC, consent, enrollment, research, quotation, agreement, proforma, payment, invoice |
+| **2: Auditors and allocation** | Auditor pool, external onboarding, qualifications, availability, eligibility, offers, secret dates, calendar, visit confirmation |
+| **3: Tracking and closure** | Schemes, portal stages, internal review, report release, findings tracker, payables, dashboards |
+| **4: Compliance hardening** | Data subject requests, retention automation, EU deployment if needed, penetration test, restore drill |
 
-Note: field encryption, the audit log, consent-before-PII and the date disclosure guard sit in **phase 0–2, not phase 4**. Adding them later would mean migrating live PII.
+If allocation is the most urgent need, phase 2 can come before quotations and invoicing, with payment status set by hand until billing is ready.
 
-## 9. Decisions needed
+## 13. Decisions
 
-| ID | Decision | Recommendation | Depends on SRS open issue |
-|---|---|---|---|
-| D1 | **Auditor app shell.** ~~Open~~ **Decided: .NET MAUI**, developed separately (§4A). A Next.js PWA was rejected because iOS can evict its storage and does not allow background upload. | MAUI, sharing `Ams.Audit.Engine` and `Ams.Sync.Contracts` with the API. Confirm Sai Smart Audit is not mandated. | Product home; Offline |
-| D2 | **Electemb CRM coupling.** Does the AMS call the CRM for the customer master, quotation, proforma, invoice and receipt, or own them? This affects billing ownership and invoice numbering. | Keep `commercial`/`billing` behind `ICrmGateway`. If the CRM has a usable API, use it as system of record for invoices; otherwise the AMS owns them and syncs. Need CRM tech details. | Product home |
-| D3 | **Cloud provider** | Azure (best fit for .NET, managed PostgreSQL with 35-day PITR and cross-region replicas, India region pair). AWS is equally viable. | — |
-| D4 | **Identity.** Self-hosted OpenIddict vs Keycloak vs Entra External ID | OpenIddict: no extra service to run, full control over device binding and per-role 2FA. | — |
-| D5 | **Client vs paying party** | Model `Client` (facility) and `PayingParty` (optional brand) separately on the enrollment, defaulting to the facility. This covers every answer to the open issue. | Client definition |
-| D6 | **PDF engine licence** | Check QuestPDF licence tier against company revenue; fallback is HTML→PDF with Chromium. | — |
+**Settled**
 
-Business inputs needed before the relevant phase: rate-card rules, rotation period, retention periods, Higg FEM question licensing, and Worldly export format. All are stored as configuration, so the architecture does not depend on their answers.
+| Topic | Outcome |
+|---|---|
+| Where the audit is performed | On the scheme portal, not in this system |
+| .NET MAUI offline auditor app | Removed |
+| Questionnaire engine and offline sync | Removed |
+| Launch portals (D1) | Sedex and Worldly (Higg FEM). Auditors do the portal work |
+| Electemb CRM (D2) | Not used. This CRM is independent and owns quotations and invoices |
+| External auditor access (D4) | They sign in themselves |
+| External auditor payments (D7) | Recorded only, not paid through the system |
+| Sign-in tokens | Self-issued JWT plus rotating refresh tokens, not OpenIddict, until a third party needs OAuth |
+| Customer accounts | The account type and role exist now; customer screens come with the app and website |
+
+**Still needed**
+
+| ID | Question | Working assumption |
+|---|---|---|
+| D3 | Will the consultancy also advise the factories it audits? Customer to decide. If yes, allocation needs a check that blocks auditing a factory it advised | Not in phase 1 |
+| D5 | Is GPS check-in needed, or is a manual confirmation enough? | GPS check-in, manual fallback |
+| D6 | Is an internal review needed before portal submission? | Set per scheme |
+| D8 | Will EU clients be enrolled before phase 4? | No |
+| D9 | Cloud provider | Azure |
+
+Business inputs needed before the relevant phase: rate cards, external auditor fee rules, rotation period, retention periods, and each scheme's auditor qualification and report-sharing rules.

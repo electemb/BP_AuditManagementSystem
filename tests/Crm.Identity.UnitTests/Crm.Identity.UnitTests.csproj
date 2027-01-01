@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Modules\Identity\Crm.Identity.Application\Crm.Identity.Application.csproj" />
+  </ItemGroup>
+</Project>

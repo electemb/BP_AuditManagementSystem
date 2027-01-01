@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Modules\Auditors\Crm.Auditors.Application\Crm.Auditors.Application.csproj" />
+  </ItemGroup>
+</Project>

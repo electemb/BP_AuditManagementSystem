@@ -1,0 +1,54 @@
+namespace Crm.Portals.Domain;
+
+public enum SchemeStatus
+{
+    /// <summary>Being set up. Not offered on new leads or enrollments.</summary>
+    Draft = 1,
+    Live = 2,
+}
+
+/// <summary>
+/// An audit scheme and the third-party portal its audits are tracked on, for example
+/// Sedex SMETA on the Sedex portal. Each facility has one ID on each portal.
+/// </summary>
+public sealed class Scheme
+{
+    public const int CodeMaxLength = 20;
+    public const int NameMaxLength = 100;
+
+    private Scheme()
+    {
+    }
+
+    public Guid Id { get; private set; }
+
+    /// <summary>Short, stable key other modules store, such as SMETA.</summary>
+    public string Code { get; private set; } = string.Empty;
+
+    public string Name { get; private set; } = string.Empty;
+
+    public string PortalName { get; private set; } = string.Empty;
+
+    public string PortalUrl { get; private set; } = string.Empty;
+
+    /// <summary>What the portal calls a facility's ID, for example "Sedex site reference".</summary>
+    public string FacilityIdLabel { get; private set; } = string.Empty;
+
+    public SchemeStatus Status { get; private set; }
+
+    public int SortOrder { get; private set; }
+
+    public static Scheme Create(
+        string code, string name, string portalName, string portalUrl, string facilityIdLabel, SchemeStatus status, int sortOrder) =>
+        new()
+        {
+            Id = Guid.CreateVersion7(),
+            Code = code.Trim().ToUpperInvariant(),
+            Name = name.Trim(),
+            PortalName = portalName.Trim(),
+            PortalUrl = portalUrl.Trim(),
+            FacilityIdLabel = facilityIdLabel.Trim(),
+            Status = status,
+            SortOrder = sortOrder,
+        };
+}
