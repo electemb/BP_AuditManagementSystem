@@ -102,8 +102,67 @@ public sealed record SetDatesRequest(string? Communication, DateOnly? WindowFrom
 /// <param name="Channels">How the offer goes out: In-app, Email, WhatsApp. At least one.</param>
 public sealed record SendOfferRequest(Guid AuditorId, decimal? Fee, int ExpiresInHours, IReadOnlyList<string>? Channels, string? Note);
 
-/// <param name="Reply">Accepted or Declined.</param>
-public sealed record OfferReplyRequest(string? Reply, string? Channel, bool ConflictConfirmed, string? Reason);
+/// <summary>An offer as the auditor it was sent to sees it.</summary>
+/// <param name="FirstDay">The exact day, for an announced audit only. The others show the date range until the offer is accepted.</param>
+/// <param name="Fee">Null for a full-time auditor, who is not paid by the audit.</param>
+/// <param name="DistanceKm">From the auditor's base city. Null when the facility has no map position.</param>
+public sealed record MyOfferLine(
+    Guid Id,
+    string Number,
+    string FacilityName,
+    string CompanyName,
+    string? City,
+    string SchemeName,
+    int ManDays,
+    string Communication,
+    DateOnly? FirstDay,
+    DateOnly? LastDay,
+    DateOnly? WindowFrom,
+    DateOnly? WindowTo,
+    decimal? Fee,
+    string Currency,
+    int? DistanceKm,
+    DateOnly SentOn,
+    DateTimeOffset ExpiresAt,
+    string? Note,
+    string Status,
+    string? Reason);
+
+/// <summary>An audit the auditor has accepted. They see the exact day, even when it is kept from the client.</summary>
+public sealed record MyAuditLine(
+    Guid AuditId,
+    string Number,
+    string FacilityName,
+    string CompanyName,
+    string SchemeName,
+    string? Address,
+    double? Latitude,
+    double? Longitude,
+    string Communication,
+    DateOnly FirstDay,
+    DateOnly LastDay,
+    int ManDays,
+    string Status);
+
+/// <summary>Everything a signed-in auditor has been offered and has booked.</summary>
+public sealed record MyWorkResponse(
+    IReadOnlyList<MyOfferLine> Offers,
+    IReadOnlyList<MyAuditLine> Booked,
+    bool External,
+    bool ConductAccepted,
+    string BaseCity,
+    IReadOnlyList<string> DeclineReasons,
+    DateOnly Today);
+
+/// <param name="Conflict">Whether the auditor has a tie to the facility, its company or the paying party. Must be answered.</param>
+/// <param name="Agreed">The auditor accepts the dates, man-days and fee. Needed when there is no conflict.</param>
+public sealed record MyAcceptRequest(bool? Conflict, string? ConflictDetails, bool Agreed);
+
+public sealed record MyDeclineRequest(string? Reason, string? Details);
+
+/// <param name="Status">Accepted or Declined.</param>
+/// <param name="FirstDay">The first day on site, once accepted.</param>
+public sealed record MyReplyResponse(string Status, DateOnly? FirstDay);
 
 public sealed record OfferListResponse(IReadOnlyList<OfferLine> Items, bool CanCreate, bool CanUpdate);
 

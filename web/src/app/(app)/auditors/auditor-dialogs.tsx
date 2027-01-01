@@ -207,30 +207,34 @@ export function DatesForm({
   auditor,
   kind,
   options,
+  mine,
   onClose,
   onSaved,
 }: {
   auditor: Person;
   kind: "Leave" | "Available";
   options: AuditorOptions;
+  /** The auditor is adding their own dates. */
+  mine?: boolean;
   onClose: () => void;
   onSaved: Saved;
 }) {
   const leave = kind === "Leave";
+  const title = mine ? (leave ? "Add days off" : "Add available dates") : leave ? "Add leave" : "Add availability";
   const form = useFormModel<LeaveValues>({ label: "", from: "", to: "" }, (values) => checkDates(values, leave));
   return (
     <FormOverlay
       form={form}
-      title={leave ? "Add leave" : "Add availability"}
-      description={auditor.fullName}
-      submitLabel={leave ? "Add leave" : "Add availability"}
+      title={title}
+      description={mine ? undefined : auditor.fullName}
+      submitLabel={mine ? "Add dates" : title}
       onClose={onClose}
       onSubmit={() => form.submit((values) => addDates(auditor.id, kind, values), onSaved)}
     >
       <Section>
         <TextInput form={form} name="from" type="date" label="First day" required />
         <TextInput form={form} name="to" type="date" label="Last day" required min={form.values.from || undefined} />
-        {leave ? <SelectInput form={form} name="label" label="Type" required span={12} options={options.leaveTypes} /> : null}
+        {leave ? <SelectInput form={form} name="label" label={mine ? "Reason" : "Type"} required span={12} options={options.leaveTypes} /> : null}
       </Section>
     </FormOverlay>
   );

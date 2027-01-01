@@ -26,8 +26,14 @@ public sealed class Offer
     /// <summary>The ways an offer can be sent from the system.</summary>
     public static readonly IReadOnlyList<string> SendChannels = ["In-app", "Email", "WhatsApp"];
 
-    /// <summary>The ways an auditor can answer.</summary>
-    public static readonly IReadOnlyList<string> ReplyChannels = ["WhatsApp", "Email", "Phone", "In person"];
+    /// <summary>How an auditor answers: signed in to this application.</summary>
+    public const string InAppReply = "In-app";
+
+    /// <summary>The reason kept when an auditor answers that they have a conflict of interest.</summary>
+    public const string ConflictReason = "Conflict of interest";
+
+    /// <summary>Reasons that need the auditor to say more.</summary>
+    public static readonly IReadOnlyList<string> ReasonsNeedingDetails = [ConflictReason, "Other"];
 
     public static readonly IReadOnlyList<string> DeclineReasons =
         ["Not available", "Already travelling that week", "Too far", "Fee too low", "Conflict of interest", "Other"];

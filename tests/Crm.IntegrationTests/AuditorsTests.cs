@@ -344,7 +344,7 @@ public class AuditorsTests(CrmApiFactory factory)
     }
 
     [Fact]
-    public async Task An_auditor_signing_in_sees_no_one_in_the_pool_yet()
+    public async Task A_user_with_an_auditor_role_but_no_record_sees_nothing()
     {
         var (operations, _) = await factory.SignedInAsync(RoleNames.Operations);
         var (auditor, _) = await factory.SignedInAsync(RoleNames.InternalAuditor);
@@ -356,7 +356,80 @@ public class AuditorsTests(CrmApiFactory factory)
         Assert.Equal(HttpStatusCode.Forbidden, (await auditor.PutAsync($"{Auditors}/{created.Id}", Form(Internal()))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await auditor.PostAsJsonAsync($"{Auditors}/{created.Id}/end", new ReasonRequest("Not mine to end"))).StatusCode);
         Assert.Empty((await (await auditor.GetAsync(Firms)).ReadAsync<AuditFirmListResponse>()).Items);
-        Assert.Empty((await (await auditor.GetAsync($"{Auditors}/options")).ReadAsync<AuditorOptionsResponse>()).Companies);
+        Assert.Equal("auditors.no_record", await (await auditor.GetAsync($"{Auditors}/me")).ReadProblemCodeAsync(HttpStatusCode.Forbidden));
+    }
+
+    [Fact]
+    public async Task An_auditor_keeps_their_own_profile_and_dates()
+    {
+        var (operations, _) = await factory.SignedInAsync(RoleNames.Operations);
+        var request = External();
+        var created = await (await operations.PostAsync(Auditors, Form(request))).ReadAsync<AuditorResponse>();
+        var other = await (await operations.PostAsync(Auditors, Form(Internal()))).ReadAsync<AuditorResponse>();
+        var auditor = await AcceptConductAsync(factory, request);
+        var url = $"{Auditors}/{created.Id}";
+
+        // Their own record, with contact details in full and the bank account masked. No rights over the pool.
+        var mine = await (await auditor.GetAsync($"{Auditors}/me")).ReadAsync<AuditorResponse>();
+        Assert.Equal((created.Id, request.Phone, request.Email), (mine.Id, mine.Phone, mine.Email));
+        Assert.Equal(9000m, mine.Terms!.Rate);
+        Assert.StartsWith("XXXX", mine.Bank!.AccountNumber, StringComparison.Ordinal);
+        Assert.True(mine.Can is { Update: false, RevealContact: false, RevealPan: false, RevealAccount: false, OpenIdDocument: false });
+        Assert.Equal(created.Id, (await (await auditor.GetAsync(url)).ReadAsync<AuditorResponse>()).Id);
+        Assert.Empty((await (await auditor.GetAsync(Auditors)).ReadAsync<AuditorListResponse>()).Items);
+
+        // Someone else's record stays closed, and so do the office's own changes to theirs.
+        Assert.Equal(HttpStatusCode.NotFound, (await auditor.GetAsync($"{Auditors}/{other.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await auditor.PostAsync($"{Auditors}/{other.Id}/cv", Form(Education()))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await auditor.PutAsync(url, Form(request with { Rate = 99000 }))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await auditor.PostAsync($"{url}/onboarding/Kyc", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await auditor.PostAsJsonAsync($"{url}/end", new ReasonRequest("Leaving"))).StatusCode);
+
+        // Contact details.
+        await EnrollmentsTests.AssertFieldAsync(
+            await auditor.PutAsJsonAsync($"{Auditors}/me/contact", new MyContactRequest("12", "Atlantis", [])), "Phone", "BaseCity", "Languages");
+        var moved = await (await auditor.PutAsJsonAsync($"{Auditors}/me/contact", new MyContactRequest("+91 98840 99001", "Chennai", ["English", "Hindi"])))
+            .ReadAsync<AuditorResponse>();
+        Assert.Equal(("+91 98840 99001", "Chennai"), (moved.Phone, moved.BaseCity));
+        Assert.Equal(["English", "Hindi"], moved.Languages);
+
+        // A conflict of interest, once for a company.
+        var companies = (await (await auditor.GetAsync($"{Auditors}/options")).ReadAsync<AuditorOptionsResponse>()).Companies;
+        var companyId = companies.FirstOrDefault()?.Id ?? await NewCompanyAsync();
+        await EnrollmentsTests.AssertFieldAsync(await auditor.PostAsJsonAsync($"{Auditors}/me/conflicts", new MyConflictRequest(null, " ")), "CompanyId", "Reason");
+        await EnrollmentsTests.AssertFieldAsync(
+            await auditor.PostAsJsonAsync($"{Auditors}/me/conflicts", new MyConflictRequest(Guid.NewGuid(), "Unknown company")), "companyId");
+        var declared = await (await auditor.PostAsJsonAsync($"{Auditors}/me/conflicts", new MyConflictRequest(companyId, "My brother is the HR manager")))
+            .ReadAsync<AuditorResponse>();
+        Assert.Single(declared.Conflicts, c => c.CompanyId == companyId);
+        await EnrollmentsTests.AssertFieldAsync(
+            await auditor.PostAsJsonAsync($"{Auditors}/me/conflicts", new MyConflictRequest(companyId, "Again")), "companyId");
+
+        // Their own dates: from today onwards, and not over dates already given.
+        await EnrollmentsTests.AssertFieldAsync(
+            await auditor.PostAsJsonAsync($"{url}/availability", new AvailabilityRequest("Available", null, Today.AddDays(-1), Today.AddDays(5))), "from");
+        var dated = await (await auditor.PostAsJsonAsync($"{url}/availability", new AvailabilityRequest("Available", null, Today.AddDays(3), Today.AddDays(9))))
+            .ReadAsync<AuditorResponse>();
+        await EnrollmentsTests.AssertFieldAsync(
+            await auditor.PostAsJsonAsync($"{url}/availability", new AvailabilityRequest("Available", null, Today.AddDays(9), Today.AddDays(12))), "from");
+        (await auditor.PostAsJsonAsync($"{url}/availability", new AvailabilityRequest("Leave", "Sick leave", Today.AddDays(9), Today.AddDays(9)))).EnsureSuccessStatusCode();
+        (await auditor.DeleteAsync($"{url}/availability/{dated.Availability.Single().Id}")).EnsureSuccessStatusCode();
+
+        // Their own CV and a new qualification. Changing or removing a qualification is for the office.
+        var training = new CvLine(null, "Training", "SMETA refresher", "Sedex", null, null, null, Today.AddDays(-40), null, 16, null, null);
+        var withTraining = await (await auditor.PostAsync($"{url}/cv", Form(training))).ReadAsync<AuditorResponse>();
+        Assert.Single(withTraining.Cv, e => e.Kind == "Training");
+        var qualified = await (await auditor.PostAsync($"{url}/qualifications", Qualification("HIGG", "FEM-77", "proof.pdf"))).ReadAsync<AuditorResponse>();
+        var added = qualified.Qualifications.Single(q => q.SchemeCode == "HIGG");
+        Assert.Equal(HttpStatusCode.Forbidden, (await auditor.DeleteAsync($"{url}/qualifications/{added.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await auditor.PutAsync($"{url}/qualifications/{added.Id}", Qualification("HIGG", "FEM-78", null))).StatusCode);
+
+        async Task<Guid> NewCompanyAsync()
+        {
+            var (sales, _) = await factory.SignedInAsync(RoleNames.Sales);
+            var quotation = await QuotationsTests.SentAsync(sales, operations);
+            return quotation.Summary.CompanyId;
+        }
     }
 
     private static string Unique(string prefix) => $"{prefix}.{Guid.NewGuid():N}@auditors.example";
@@ -368,12 +441,14 @@ public class AuditorsTests(CrmApiFactory factory)
         new(null, "Education", "B.Tech Textile Technology", "Sample University, Erode", "Bachelor\u2019s degree", "72%", Today.Year - 9, null, null, null, null, null);
 
     /// <summary>Signs in as the auditor behind the request and accepts the code of conduct, as they would at their first sign-in.</summary>
-    internal static async Task AcceptConductAsync(CrmApiFactory factory, AuditorRequest request)
+    /// <summary>Signs the auditor in and accepts the code of conduct. Returns the auditor's own client.</summary>
+    internal static async Task<HttpClient> AcceptConductAsync(CrmApiFactory factory, AuditorRequest request)
     {
         await factory.ActivateAsync(request.Email!);
         var auditor = await factory.SignedInAsAsync(request.Email!);
         (await auditor.PostAsJsonAsync($"{Conduct}/accept", new AcceptConductRequest(request.FullName, true)))
             .EnsureSuccessStatusCode();
+        return auditor;
     }
 
     internal static AuditorRequest Contract(Guid firmId) =>

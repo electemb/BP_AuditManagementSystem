@@ -64,7 +64,6 @@ export function OffersScreen({ list }: { list: OfferList }) {
           { label: "View audit", icon: "eye", onSelect: () => allocation(row) },
           waiting(row) && { label: "Send reminder", icon: "bell", onSelect: () => offerDialogs.remind(row) },
           // Until auditors can sign in and answer for themselves.
-          waiting(row) && { label: "Record reply", icon: "check", onSelect: () => offerDialogs.reply(row) },
           waiting(row) && { label: "Withdraw offer", icon: "undo-2", danger: true, onSelect: () => offerDialogs.withdraw(row) },
           list.canCreate && (row.status === "Declined" || row.status === "Expired") && row.auditOpen && { label: "Offer to someone else", icon: "user-search", onSelect: () => allocation(row) },
           list.canUpdate && row.status === "Accepted" && !row.auditOpen && { label: "Remove auditor", icon: "user-x", danger: true, onSelect: () => offerDialogs.remove(row) },

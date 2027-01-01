@@ -52,6 +52,26 @@ public sealed class RevealRequestValidator : AbstractValidator<RevealRequest>
     }
 }
 
+public sealed class MyContactRequestValidator : AbstractValidator<MyContactRequest>
+{
+    public MyContactRequestValidator()
+    {
+        RuleFor(x => x.Phone).Phone();
+        RuleFor(x => x.BaseCity).Must(city => AuditorLists.Cities.ContainsKey(city ?? string.Empty)).WithMessage("Choose the base city.");
+        RuleFor(x => x.Languages).Must(chosen => chosen is { Count: > 0 } && chosen.All(AuditorLists.Languages.Contains))
+            .WithMessage("Choose at least one language.");
+    }
+}
+
+public sealed class MyConflictRequestValidator : AbstractValidator<MyConflictRequest>
+{
+    public MyConflictRequestValidator()
+    {
+        RuleFor(x => x.CompanyId).NotEmpty().WithMessage("Choose the company.");
+        RuleFor(x => x.Reason).NotEmpty().WithMessage("Describe the connection.").MaximumLength(Auditor.ReasonMaxLength);
+    }
+}
+
 public sealed class AvailabilityRequestValidator : AbstractValidator<AvailabilityRequest>
 {
     public AvailabilityRequestValidator()

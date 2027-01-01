@@ -53,8 +53,9 @@ internal sealed class SchedulingFeed(
         return sites.Where(f => owners.ContainsKey(f.CompanyId)).ToDictionary(f => f.Id, f =>
         {
             var company = owners[f.CompanyId];
+            var address = string.Join(", ", new[] { f.Address, f.City, f.PostalCode }.Where(part => !string.IsNullOrWhiteSpace(part)));
             return new AuditSite(
-                f.Id, f.Name, f.City ?? company.City, f.Latitude, f.Longitude, company.Id, company.TradeName, company.LegalName,
+                f.Id, f.Name, f.City ?? company.City, address.Length > 0 ? address : null, f.Latitude, f.Longitude, company.Id, company.TradeName, company.LegalName,
                 company.Country, company.State, [.. f.Blackouts.Select(b => new ClosedPeriod(b.StartsOn, b.EndsOn, b.Reason))]);
         });
     }

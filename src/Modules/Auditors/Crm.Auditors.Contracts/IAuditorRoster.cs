@@ -44,6 +44,12 @@ public interface IAuditorRoster
     /// <summary>One auditor, whatever their status. Null when there is none.</summary>
     Task<RosterAuditor?> FindAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>The auditor who signs in as this user. Null when the user is not an auditor.</summary>
+    Task<RosterAuditor?> FindByUserAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>Records a conflict of interest the auditor declared while answering an offer. Nothing happens when it is already on record.</summary>
+    Task DeclareConflictAsync(Guid auditorId, Guid companyId, string reason, CancellationToken cancellationToken);
+
     /// <summary>Names and engagement types for the given ids, ended auditors included.</summary>
     Task<IReadOnlyDictionary<Guid, (string Name, bool External, string Employment)>> GetNamesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 }

@@ -139,7 +139,7 @@ export function ConductScreen({ conduct }: { conduct: Conduct }) {
   if (mine) {
     return (
       <>
-        <PageHead title="Code of conduct" description="Every auditor accepts this before taking audits." />
+        <PageHead title="Code of conduct" description="Every auditor accepts this before taking audits." crumbs={[["My profile", "/my-profile"]]} />
         <div className="stack">
           {mine.acceptedAt ? (
             <Note kind="ok">

@@ -162,11 +162,7 @@ function AuditPane({ audit }: { audit: AllocationDetail }) {
               <button type="button" className="lk" onClick={() => offerDialogs.withdraw(open)}>
                 Withdraw it
               </button>{" "}
-              to offer it to someone else, or{" "}
-              <button type="button" className="lk" onClick={() => offerDialogs.reply(open)}>
-                record their reply
-              </button>
-              .
+              to offer it to someone else.
             </>
           ) : null}
         </Note>

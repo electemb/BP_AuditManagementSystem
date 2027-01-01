@@ -1,3 +1,4 @@
+using Crm.Auditors.Domain;
 using Crm.Identity.Contracts;
 using Crm.SharedKernel.Security;
 
@@ -7,7 +8,7 @@ namespace Crm.Auditors.Application;
 public sealed class AuditorAccess(ICurrentUser currentUser, IPermissionService permissions, TimeProvider clock)
 {
     /// <summary>The business runs on India time, which has no daylight saving.</summary>
-    private static readonly TimeSpan BusinessOffset = new(5, 30, 0);
+    internal static readonly TimeSpan BusinessOffset = new(5, 30, 0);
 
     public Guid UserId => currentUser.UserId ?? throw new InvalidOperationException("No user is signed in.");
 
@@ -17,10 +18,18 @@ public sealed class AuditorAccess(ICurrentUser currentUser, IPermissionService p
 
     /// <summary>
     /// Whether the user holds the permission for the whole pool. Auditors hold pool permissions
-    /// for their own record only, which counts for nothing here until auditors have accounts.
+    /// for their own record only: see <see cref="IsOwnAsync"/>.
     /// </summary>
     public async ValueTask<bool> MayAsync(string permission, CancellationToken cancellationToken) =>
         await permissions.GetScopeAsync(currentUser.Roles, permission, cancellationToken) == PermissionScope.All;
+
+    /// <summary>Whether the user holds the permission for their own record only, as auditors do.</summary>
+    public async ValueTask<bool> HoldsOwnAsync(string permission, CancellationToken cancellationToken) =>
+        await permissions.GetScopeAsync(currentUser.Roles, permission, cancellationToken) == PermissionScope.Own;
+
+    /// <summary>Whether this is the signed-in auditor's own record, and they hold the permission for it.</summary>
+    public async ValueTask<bool> IsOwnAsync(Auditor auditor, string permission, CancellationToken cancellationToken) =>
+        auditor.UserId is { } userId && userId == currentUser.UserId && await HoldsOwnAsync(permission, cancellationToken);
 
     public async ValueTask<bool> MayAnyAsync(CancellationToken cancellationToken, params string[] anyOf)
     {

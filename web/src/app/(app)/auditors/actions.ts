@@ -10,6 +10,9 @@ function refresh() {
   revalidatePath("/auditors", "layout");
   revalidatePath("/code-of-conduct");
   revalidatePath("/audit-firms");
+  // An auditor changes their own record from these pages.
+  revalidatePath("/my-profile");
+  revalidatePath("/availability");
 }
 
 const url = (id: string, rest = "") => `/auditors/${encodeURIComponent(id)}${rest}`;

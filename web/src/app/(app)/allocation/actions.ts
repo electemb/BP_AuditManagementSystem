@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { authedApi, toSaveFailure, type SaveResult } from "@/lib/api";
 import type { AllocationDetail, OfferLine } from "@/lib/scheduling-types";
-import type { DateValues, OfferValues, ReplyValues } from "./allocation-model";
+import type { DateValues, OfferValues } from "./allocation-model";
 
 function refresh() {
   revalidatePath("/allocation", "layout");
@@ -55,15 +55,6 @@ async function change(path: string, body: unknown, message: (line: OfferLine) =>
 
 export async function remindOffer(offerId: string): Promise<SaveResult<OfferLine>> {
   return change(offer(offerId, "/remind"), undefined, (line) => `Reminder queued for ${line.auditorName}`);
-}
-
-export async function recordReply(offerId: string, values: ReplyValues): Promise<SaveResult<OfferLine>> {
-  const accepted = values.reply === "Accepted";
-  return change(
-    offer(offerId, "/reply"),
-    { reply: values.reply, channel: values.channel, conflictConfirmed: accepted && values.conflictConfirmed, reason: accepted ? null : values.reason },
-    (line) => (accepted ? `${line.auditorName} is booked for ${line.auditNumber}` : "Declined. Choose another auditor."),
-  );
 }
 
 export async function withdrawOffer(offerId: string): Promise<SaveResult<OfferLine>> {

@@ -99,3 +99,55 @@ export type AllocationDetail = {
 export type OfferList = { items: OfferLine[]; canCreate: boolean; canUpdate: boolean };
 
 export type AllocationSettings = { rotationMonths: number; offerExpiryHours: number; canEdit: boolean };
+
+/** An offer as the auditor it was sent to sees it. Only an announced audit shows its day before it is accepted. */
+export type MyOffer = {
+  id: string;
+  number: string;
+  facilityName: string;
+  companyName: string;
+  city: string | null;
+  schemeName: string;
+  manDays: number;
+  communication: Communication;
+  firstDay: string | null;
+  lastDay: string | null;
+  windowFrom: string | null;
+  windowTo: string | null;
+  /** Null for a full-time auditor. */
+  fee: number | null;
+  currency: string;
+  distanceKm: number | null;
+  sentOn: string;
+  expiresAt: string;
+  note: string | null;
+  status: OfferStatus;
+  reason: string | null;
+};
+
+/** An audit the auditor has accepted, with its exact day. */
+export type MyAudit = {
+  auditId: string;
+  number: string;
+  facilityName: string;
+  companyName: string;
+  schemeName: string;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  communication: Communication;
+  firstDay: string;
+  lastDay: string;
+  manDays: number;
+  status: string;
+};
+
+export type MyWork = {
+  offers: MyOffer[];
+  booked: MyAudit[];
+  external: boolean;
+  conductAccepted: boolean;
+  baseCity: string;
+  declineReasons: string[];
+  today: string;
+};

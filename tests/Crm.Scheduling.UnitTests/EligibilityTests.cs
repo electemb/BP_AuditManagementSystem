@@ -13,7 +13,7 @@ public sealed class EligibilityTests
     private static readonly DateOnly FirstDay = new(2027, 3, 10);
 
     // Tiruppur, Tamil Nadu.
-    private static readonly AuditSite Site = new(Guid.NewGuid(), "Unit 1", "Tiruppur", 11.1085, 77.3411, Company, "Northloom", "Northloom Knits", "India", "Tamil Nadu", []);
+    private static readonly AuditSite Site = new(Guid.NewGuid(), "Unit 1", "Tiruppur", "12 Mill Road, Tiruppur", 11.1085, 77.3411, Company, "Northloom", "Northloom Knits", "India", "Tamil Nadu", []);
 
     private static EligibilityCase Case(int rotationMonths = 24, params Booking[] bookings) =>
         new(Scheme, "Sedex SMETA", Company, Payer, 2, FirstDay, Site, rotationMonths, bookings);

@@ -10,6 +10,8 @@ internal static class SchedulingErrors
 
     public static readonly Error AuditorNotFound = Error.NotFound("offers.auditor_not_found", "This auditor no longer exists.");
 
+    public static readonly Error NotAnAuditor = Error.Forbidden("my_work.not_an_auditor", "This page is for auditors.");
+
     public static readonly Error NotAllowed = Error.Forbidden("scheduling.not_allowed", "You do not have permission to do this.");
 
     public static readonly Error SecretDate = Error.Forbidden(

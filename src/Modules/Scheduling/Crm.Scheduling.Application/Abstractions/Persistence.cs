@@ -27,6 +27,9 @@ public interface IAuditRepository
 
     Task<IReadOnlyList<Audit>> FindManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
+    /// <summary>The audits one auditor is booked on, with their restricted dates. Read-only.</summary>
+    Task<IReadOnlyList<Audit>> ListBookedAsync(Guid auditorId, CancellationToken cancellationToken);
+
     /// <summary>The proformas that already have an audit.</summary>
     Task<IReadOnlySet<Guid>> ListProformaIdsAsync(CancellationToken cancellationToken);
 
@@ -42,6 +45,9 @@ public interface IOfferRepository
 
     /// <summary>Every offer, newest first. Read-only.</summary>
     Task<IReadOnlyList<Offer>> ListAsync(CancellationToken cancellationToken);
+
+    /// <summary>Every offer sent to one auditor, newest first. Read-only.</summary>
+    Task<IReadOnlyList<Offer>> ListForAuditorAsync(Guid auditorId, CancellationToken cancellationToken);
 
     /// <summary>The offers of one audit, newest first, tracked.</summary>
     Task<IReadOnlyList<Offer>> ListForAuditAsync(Guid auditId, CancellationToken cancellationToken);

@@ -21,6 +21,8 @@ internal static class AuditorsErrors
 
     public static readonly Error FileMissing = Error.NotFound("auditors.file_missing", "No file is stored for this.");
 
+    public static readonly Error NoAuditorRecord = Error.Forbidden("auditors.no_record", "This page is for auditors.");
+
     public static readonly Error NotAllowed = Error.Forbidden("auditors.not_allowed", "You do not have permission to do this.");
 
     public static readonly Error Ended = Error.Conflict("auditors.ended", "This engagement has ended, so the record cannot be changed.");

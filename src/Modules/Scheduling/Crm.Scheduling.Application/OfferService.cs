@@ -8,8 +8,8 @@ using ReasonRequest = Crm.Scheduling.Contracts.ReasonRequest;
 namespace Crm.Scheduling.Application;
 
 /// <summary>
-/// Offers and their replies (SRS FR-SCH-07, 10, 11, 12). Auditors have no sign-in yet, so
-/// for now Operations records the answer an auditor gives.
+/// Offers as Operations follow them (SRS FR-SCH-07, 10, 12). Auditors answer for themselves,
+/// signed in: see <see cref="MyWorkService"/>.
 /// </summary>
 public sealed class OfferService(
     IAuditRepository audits,
@@ -17,7 +17,6 @@ public sealed class OfferService(
     ISchedulingUnitOfWork unitOfWork,
     AuditIntake intake,
     SchedulingReader reader,
-    AllocationService allocation,
     SchedulingAccess access,
     IAuditTrail audit)
 {
@@ -60,51 +59,6 @@ public sealed class OfferService(
         await audit.WriteAsync(
             new AuditRecord("Update", EntityType, found.Number, found.Id, $"Reminder for offer {offer.Number} queued for {names.Auditor(offer.AuditorId).Name}."),
             cancellationToken);
-        return SchedulingReader.ToLine(offer, found, names);
-    }
-
-    /// <summary>Records what the auditor answered. Accepting runs every check again first.</summary>
-    public async Task<Result<OfferLine>> ReplyAsync(Guid id, OfferReplyRequest request, CancellationToken cancellationToken)
-    {
-        var loaded = await LoadAsync(id, cancellationToken);
-        if (loaded.IsFailure)
-        {
-            return loaded.Error!;
-        }
-
-        var (offer, found, names) = loaded.Value;
-        if (!offer.IsOpen)
-        {
-            return SchedulingErrors.OfferClosed;
-        }
-
-        var auditorName = names.Auditor(offer.AuditorId).Name;
-        var channel = request.Channel!.ToLowerInvariant();
-        if (request.Reply == OfferReplyRequestValidator.Declined)
-        {
-            offer.Decline(request.Channel!, request.Reason!, access.Now);
-            await unitOfWork.SaveChangesAsync(cancellationToken);
-            await audit.WriteAsync(
-                new AuditRecord("Update", EntityType, found.Number, found.Id, $"Offer declined by {auditorName}, by {channel}.", request.Reason),
-                cancellationToken);
-            return SchedulingReader.ToLine(offer, found, names);
-        }
-
-        if (found.Status != AuditStatus.ReadyToSchedule)
-        {
-            return SchedulingErrors.NotWaiting;
-        }
-
-        if (await allocation.CheckAsync(found, offer.AuditorId, names, cancellationToken) is not { Eligible: true })
-        {
-            return SchedulingErrors.NoLongerPasses;
-        }
-
-        offer.Accept(request.Channel!, access.Now);
-        found.Assign(offer.AuditorId, access.Now);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        await audit.WriteAsync(
-            new AuditRecord("Approve", EntityType, found.Number, found.Id, $"Offer accepted by {auditorName}, by {channel}."), cancellationToken);
         return SchedulingReader.ToLine(offer, found, names);
     }
 

@@ -24,6 +24,11 @@ internal sealed class AuditRepository(SchedulingDbContext db) : IAuditRepository
             ? []
             : await db.Audits.AsNoTracking().Include(a => a.Schedule).Where(a => ids.Contains(a.Id)).ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<Audit>> ListBookedAsync(Guid auditorId, CancellationToken cancellationToken) =>
+        await db.Audits.AsNoTracking().Include(a => a.Schedule)
+            .Where(a => a.AuditorId == auditorId && a.Status == AuditStatus.Scheduled)
+            .ToListAsync(cancellationToken);
+
     public async Task<IReadOnlySet<Guid>> ListProformaIdsAsync(CancellationToken cancellationToken) =>
         (await db.Audits.AsNoTracking().Select(a => a.ProformaId).ToListAsync(cancellationToken)).ToHashSet();
 
@@ -50,6 +55,9 @@ internal sealed class OfferRepository(SchedulingDbContext db) : IOfferRepository
 
     public async Task<IReadOnlyList<Offer>> ListAsync(CancellationToken cancellationToken) =>
         await db.Offers.AsNoTracking().OrderByDescending(o => o.CreatedAt).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Offer>> ListForAuditorAsync(Guid auditorId, CancellationToken cancellationToken) =>
+        await db.Offers.AsNoTracking().Where(o => o.AuditorId == auditorId).OrderByDescending(o => o.CreatedAt).ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<Offer>> ListForAuditAsync(Guid auditId, CancellationToken cancellationToken) =>
         await db.Offers.Where(o => o.AuditId == auditId).OrderByDescending(o => o.CreatedAt).ToListAsync(cancellationToken);

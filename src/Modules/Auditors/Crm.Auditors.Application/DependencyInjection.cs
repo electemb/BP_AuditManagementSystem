@@ -11,6 +11,7 @@ public static class DependencyInjection
         services.AddScoped<AuditorReader>();
         services.AddScoped<AuditorService>();
         services.AddScoped<AuditorCvService>();
+        services.AddScoped<MyProfileService>();
         services.AddScoped<ConductService>();
         services.AddScoped<AuditFirmService>();
         services.AddScoped<Contracts.IAuditorRoster, AuditorRoster>();

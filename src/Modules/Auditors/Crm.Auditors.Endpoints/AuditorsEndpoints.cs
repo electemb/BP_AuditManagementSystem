@@ -44,6 +44,19 @@ public static class AuditorsEndpoints
         auditors.MapGet("/options", async (AuditorService service, CancellationToken ct) => Results.Ok(await service.OptionsAsync(ct)))
             .RequirePermission(Permissions.AuditorPool.Read);
 
+        auditors.MapGet("/me", async (MyProfileService service, CancellationToken ct) => (await service.GetAsync(ct)).ToHttp())
+            .RequirePermission(Permissions.AuditorPool.Read);
+
+        auditors.MapPut("/me/contact", async (MyContactRequest request, MyProfileService service, CancellationToken ct) =>
+                (await service.ChangeContactAsync(request, ct)).ToHttp())
+            .Validate<MyContactRequest>()
+            .RequirePermission(Permissions.AuditorPool.Update);
+
+        auditors.MapPost("/me/conflicts", async (MyConflictRequest request, MyProfileService service, CancellationToken ct) =>
+                (await service.DeclareConflictAsync(request, ct)).ToHttp())
+            .Validate<MyConflictRequest>()
+            .RequirePermission(Permissions.AuditorPool.Update);
+
         auditors.MapGet("/{id:guid}", async (Guid id, AuditorService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttp())
             .RequirePermission(Permissions.AuditorPool.Read);
 

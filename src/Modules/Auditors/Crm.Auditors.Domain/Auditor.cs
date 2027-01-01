@@ -370,6 +370,29 @@ public sealed class Auditor
         }
     }
 
+    /// <summary>Adds one conflict, as an auditor does for themselves.</summary>
+    /// <returns>False when a conflict with this company is already declared.</returns>
+    public bool DeclareConflict(Guid companyId, string reason, DateOnly today, DateTimeOffset now)
+    {
+        if (HasConflictWith(companyId))
+        {
+            return false;
+        }
+
+        _conflicts.Add(ConflictDeclaration.Create(Id, companyId, reason.Trim(), today, now));
+        return true;
+    }
+
+    /// <summary>What an auditor may change about themselves: how to reach them and where they start from.</summary>
+    public void ChangeContact(string phone, string baseCity, double latitude, double longitude, IReadOnlyList<string> languages)
+    {
+        Phone = phone.Trim();
+        BaseCity = baseCity.Trim();
+        Latitude = latitude;
+        Longitude = longitude;
+        Languages = Clean(languages);
+    }
+
     public bool HasConflictWith(Guid companyId) => _conflicts.Any(c => c.CompanyId == companyId);
 
     /// <returns>Null when the period ends before it starts.</returns>
@@ -384,6 +407,10 @@ public sealed class Auditor
         _availability.Add(period);
         return period;
     }
+
+    /// <summary>Whether dates of the same kind already cover any of these days.</summary>
+    public bool OverlapsAvailability(AvailabilityKind kind, DateOnly from, DateOnly to) =>
+        _availability.Any(p => p.Kind == kind && p.From <= to && from <= p.To);
 
     public bool RemoveAvailability(Guid periodId) => _availability.RemoveAll(p => p.Id == periodId) > 0;
 

@@ -197,7 +197,18 @@ export function Notifications() {
   );
 }
 
-export function AccountMenu({ name, role, signOut }: { name: string; role: string; signOut: () => Promise<void> }) {
+export function AccountMenu({
+  name,
+  role,
+  signOut,
+  profileHref = "/account",
+}: {
+  name: string;
+  role: string;
+  signOut: () => Promise<void>;
+  /** Where "My profile and security" leads. Auditors have a profile page of their own. */
+  profileHref?: string;
+}) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [dark, setDark] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -221,7 +232,7 @@ export function AccountMenu({ name, role, signOut }: { name: string; role: strin
   }
 
   const items: MenuItem[] = [
-    { label: "My profile and security", icon: "user", onSelect: () => router.push("/account") },
+    { label: "My profile and security", icon: "user", onSelect: () => router.push(profileHref) },
     { label: dark ? "Light theme" : "Dark theme", icon: dark ? "sun" : "moon", onSelect: toggleTheme },
     "-",
     { label: "Sign out", icon: "log-out", onSelect: () => setLeaving(true) },

@@ -20,6 +20,7 @@ public static class SchedulingEndpoints
         MapAllocation(api.MapGroup("/allocation").WithTags("Allocation"));
         MapOffers(api.MapGroup("/offers").WithTags("Offers"));
         MapSettings(api.MapGroup("/allocation-settings").WithTags("Allocation"));
+        MapMyWork(api.MapGroup("/my-work").WithTags("My work"));
         return api;
     }
 
@@ -54,11 +55,6 @@ public static class SchedulingEndpoints
         offers.MapPost("/{id:guid}/remind", async (Guid id, OfferService service, CancellationToken ct) => (await service.RemindAsync(id, ct)).ToHttp())
             .RequirePermission(Permissions.Offers.Update);
 
-        offers.MapPost("/{id:guid}/reply", async (Guid id, OfferReplyRequest request, OfferService service, CancellationToken ct) =>
-                (await service.ReplyAsync(id, request, ct)).ToHttp())
-            .Validate<OfferReplyRequest>()
-            .RequirePermission(Permissions.Offers.Update);
-
         offers.MapPost("/{id:guid}/withdraw", async (Guid id, OfferService service, CancellationToken ct) => (await service.WithdrawAsync(id, ct)).ToHttp())
             .RequirePermission(Permissions.Offers.Update);
 
@@ -67,6 +63,23 @@ public static class SchedulingEndpoints
             .Validate<ReasonRequest>()
             .RequirePermission(Permissions.Offers.Update)
             .WithSummary("Take the audit back from the auditor who accepted, so another can be chosen.");
+    }
+
+    /// <summary>What a signed-in auditor has been offered and has booked. The service finds the auditor behind the user.</summary>
+    private static void MapMyWork(RouteGroupBuilder work)
+    {
+        work.MapGet("/", async (MyWorkService service, CancellationToken ct) => (await service.GetAsync(ct)).ToHttp())
+            .RequirePermission(Permissions.Offers.Read);
+
+        work.MapPost("/offers/{id:guid}/accept", async (Guid id, MyAcceptRequest request, MyWorkService service, CancellationToken ct) =>
+                (await service.AcceptAsync(id, request, ct)).ToHttp())
+            .Validate<MyAcceptRequest>()
+            .RequirePermission(Permissions.Offers.Respond);
+
+        work.MapPost("/offers/{id:guid}/decline", async (Guid id, MyDeclineRequest request, MyWorkService service, CancellationToken ct) =>
+                (await service.DeclineAsync(id, request, ct)).ToHttp())
+            .Validate<MyDeclineRequest>()
+            .RequirePermission(Permissions.Offers.Respond);
     }
 
     private static void MapSettings(RouteGroupBuilder settings)

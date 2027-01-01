@@ -18,10 +18,12 @@ public sealed record ClosedPeriod(DateOnly From, DateOnly To, string? Reason);
 
 /// <summary>Where an audit takes place, and for whom.</summary>
 /// <param name="CompanyName">The trade name.</param>
+/// <param name="Address">Street address, city and postal code in one line. Null when none is on file.</param>
 public sealed record AuditSite(
     Guid FacilityId,
     string FacilityName,
     string? City,
+    string? Address,
     double? Latitude,
     double? Longitude,
     Guid CompanyId,

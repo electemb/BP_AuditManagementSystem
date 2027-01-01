@@ -194,6 +194,12 @@ public sealed record AuditorRequest(
     IReadOnlyList<ConflictLine>? Conflicts);
 
 /// <param name="Kind">Leave or Available.</param>
+/// <summary>What an auditor changes about themselves.</summary>
+public sealed record MyContactRequest(string? Phone, string? BaseCity, IReadOnlyList<string>? Languages);
+
+/// <summary>A conflict of interest an auditor declares.</summary>
+public sealed record MyConflictRequest(Guid? CompanyId, string? Reason);
+
 public sealed record AvailabilityRequest(string? Kind, string? Label, DateOnly? From, DateOnly? To);
 
 public sealed record SchemeOption(string Code, string Name);

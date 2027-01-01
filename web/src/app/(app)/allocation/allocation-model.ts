@@ -7,9 +7,7 @@ export const COMMUNICATION_LABELS: Record<Communication, string> = {
   Unannounced: "Unannounced",
 };
 
-export const REPLY_CHANNELS = ["WhatsApp", "Email", "Phone", "In person"];
 export const SEND_CHANNELS = ["In-app", "Email", "WhatsApp"];
-export const DECLINE_REASONS = ["Not available", "Already travelling that week", "Too far", "Fee too low", "Conflict of interest", "Other"];
 export const EXPIRY_CHOICES = [24, 48, 72];
 
 /** "12 Jan" from a date: short, for a range inside a badge. */
@@ -58,7 +56,6 @@ export function checkDates(values: DateValues, audit: AllocationDetail): Record<
 }
 
 export type OfferValues = { fee: string; expiresInHours: string; channels: string[]; note: string };
-export type ReplyValues = { reply: string; channel: string; conflictConfirmed: boolean; reason: string };
 
 export function checkFee(fee: string, external: boolean): string | null {
   if (!external) return null;

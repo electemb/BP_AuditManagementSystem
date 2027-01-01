@@ -5,7 +5,8 @@ using Crm.Auditors.Domain;
 namespace Crm.Auditors.Application;
 
 /// <summary>What the scheduling module may ask about the auditor pool.</summary>
-internal sealed class AuditorRoster(IAuditorRepository auditors, IAuditFirmRepository firms, IConductRepository conduct) : IAuditorRoster
+internal sealed class AuditorRoster(
+    IAuditorRepository auditors, IAuditFirmRepository firms, IConductRepository conduct, IAuditorsUnitOfWork unitOfWork, TimeProvider clock) : IAuditorRoster
 {
     public async Task<IReadOnlyList<RosterAuditor>> ListAsync(CancellationToken cancellationToken)
     {
@@ -18,6 +19,21 @@ internal sealed class AuditorRoster(IAuditorRepository auditors, IAuditFirmRepos
         await auditors.FindAsync(id, cancellationToken) is { } auditor
             ? Map(auditor, await FirmNamesAsync(cancellationToken), (await conduct.CurrentAsync(cancellationToken)).Version)
             : null;
+
+    public async Task<RosterAuditor?> FindByUserAsync(Guid userId, CancellationToken cancellationToken) =>
+        await auditors.FindByUserAsync(userId, cancellationToken) is { } auditor
+            ? Map(auditor, await FirmNamesAsync(cancellationToken), (await conduct.CurrentAsync(cancellationToken)).Version)
+            : null;
+
+    public async Task DeclareConflictAsync(Guid auditorId, Guid companyId, string reason, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        if (await auditors.FindAsync(auditorId, cancellationToken) is { } auditor
+            && auditor.DeclareConflict(companyId, reason, DateOnly.FromDateTime(now.ToOffset(AuditorAccess.BusinessOffset).DateTime), now))
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+    }
 
     public async Task<IReadOnlyDictionary<Guid, (string Name, bool External, string Employment)>> GetNamesAsync(
         IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)

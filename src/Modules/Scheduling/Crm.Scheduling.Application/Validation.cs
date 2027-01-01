@@ -56,17 +56,26 @@ public sealed class SendOfferRequestValidator : AbstractValidator<SendOfferReque
     }
 }
 
-public sealed class OfferReplyRequestValidator : AbstractValidator<OfferReplyRequest>
+public sealed class MyAcceptRequestValidator : AbstractValidator<MyAcceptRequest>
 {
-    public const string Accepted = "Accepted";
-    public const string Declined = "Declined";
-
-    public OfferReplyRequestValidator()
+    public MyAcceptRequestValidator()
     {
-        RuleFor(x => x.Reply).Must(reply => reply is Accepted or Declined).WithMessage("Choose the reply.");
-        RuleFor(x => x.Channel).Must(channel => Offer.ReplyChannels.Contains(channel)).WithMessage("Choose how they replied.");
-        RuleFor(x => x.ConflictConfirmed).Equal(true).When(x => x.Reply == Accepted).WithMessage("Ask about conflicts before you accept.");
-        RuleFor(x => x.Reason).Must(reason => Offer.DeclineReasons.Contains(reason)).When(x => x.Reply == Declined).WithMessage("Choose the reason.");
+        RuleFor(x => x.Conflict).NotNull().WithMessage("Tell us whether you have a conflict.");
+        RuleFor(x => x.ConflictDetails).NotEmpty().WithMessage("Describe the conflict.").MaximumLength(Offer.ReasonMaxLength).When(x => x.Conflict == true);
+        RuleFor(x => x.Agreed).Equal(true).When(x => x.Conflict == false).WithMessage("Confirm to accept.");
+    }
+}
+
+public sealed class MyDeclineRequestValidator : AbstractValidator<MyDeclineRequest>
+{
+    /// <summary>Leaves room for the reason in front of the details.</summary>
+    public const int DetailsMaxLength = 400;
+
+    public MyDeclineRequestValidator()
+    {
+        RuleFor(x => x.Reason).Must(reason => Offer.DeclineReasons.Contains(reason)).WithMessage("Choose the reason.");
+        RuleFor(x => x.Details).NotEmpty().WithMessage("Enter the details.").When(x => Offer.ReasonsNeedingDetails.Contains(x.Reason));
+        RuleFor(x => x.Details).MaximumLength(DetailsMaxLength);
     }
 }
 

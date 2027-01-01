@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { DescriptionList, LinkButton, Note, PageHead, PageSkeleton, Panel, Pill } from "@/components/ui";
-import { getProfile } from "@/lib/auth";
+import { getProfile, isAuditor } from "@/lib/auth";
 import { plural } from "@/lib/format";
 import { Suspense } from "react";
 
@@ -9,6 +10,11 @@ export const metadata: Metadata = { title: "Dashboard" };
 
 async function DashboardContent() {
   const profile = await getProfile();
+
+  // Auditors start from their offers.
+  if (isAuditor(profile)) {
+    redirect("/my-offers");
+  }
 
   return (
     <>

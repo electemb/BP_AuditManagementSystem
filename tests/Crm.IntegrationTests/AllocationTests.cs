@@ -15,6 +15,7 @@ public class AllocationTests(CrmApiFactory factory)
     private static readonly DateOnly Today = QuotationsTests.Today;
     private const string Allocation = $"{Api}/allocation";
     private const string Offers = $"{Api}/offers";
+    private const string MyWork = $"{Api}/my-work";
     private static readonly string[] All = ["In-app", "Email", "WhatsApp"];
     private const string Auditors = $"{Api}/auditors";
     private const string Settings = $"{Api}/allocation-settings";
@@ -61,7 +62,7 @@ public class AllocationTests(CrmApiFactory factory)
         var externalRequest = AuditorsTests.External() with { KycVerified = true, TermsSigned = true, NdaSigned = true };
         var external = await (await operations.PostAsync(Auditors, AuditorsTests.Form(externalRequest))).ReadAsync<AuditorResponse>();
         Assert.Equal("Active", external.Status);
-        await AuditorsTests.AcceptConductAsync(factory, employeeRequest);
+        var employeeClient = await AuditorsTests.AcceptConductAsync(factory, employeeRequest);
 
         // No offer before the dates are set.
         Assert.Equal(
@@ -102,7 +103,7 @@ public class AllocationTests(CrmApiFactory factory)
 
         // Nobody is offered work before they accept the code of conduct.
         Assert.Contains(theirs.Rules, r => !r.Passed && r.Detail == "Code of conduct not accepted");
-        await AuditorsTests.AcceptConductAsync(factory, externalRequest);
+        var externalClient = await AuditorsTests.AcceptConductAsync(factory, externalRequest);
         Assert.Equal(
             "offers.not_eligible",
             await (await operations.PostAsJsonAsync($"{url}/offers", new SendOfferRequest(external.Id, null, 48, All, null))).ReadProblemCodeAsync(HttpStatusCode.Conflict));
@@ -142,13 +143,43 @@ public class AllocationTests(CrmApiFactory factory)
         Assert.Equal(HttpStatusCode.Forbidden, (await admin.PostAsync($"{Offers}/{offer.Id}/remind", null)).StatusCode);
         Assert.Equal("Offered", (await (await operations.PostAsync($"{Offers}/{offer.Id}/remind", null)).ReadAsync<OfferLine>()).Status);
 
-        // Declined, with a reason from the list.
+        // The auditor sees the offer after signing in: only the date range of an unannounced audit, and no fee for an employee.
+        var work = await (await employeeClient.GetAsync(MyWork)).ReadAsync<MyWorkResponse>();
+        var myOffer = Assert.Single(work.Offers);
+        Assert.Equal((offer.Id, "Offered", "Unannounced", "Bring safety shoes"), (myOffer.Id, myOffer.Status, myOffer.Communication, myOffer.Note));
+        Assert.Null(myOffer.FirstDay);
+        Assert.NotNull(myOffer.WindowFrom);
+        Assert.Null(myOffer.Fee);
+        Assert.NotNull(myOffer.DistanceKm);
+        Assert.Empty(work.Booked);
+        Assert.True(work is { External: false, ConductAccepted: true });
+
+        // Nobody else can see or answer it: not Operations, not another auditor.
+        Assert.Equal("my_work.not_an_auditor", await (await operations.GetAsync(MyWork)).ReadProblemCodeAsync(HttpStatusCode.Forbidden));
+        Assert.Empty((await (await externalClient.GetAsync(MyWork)).ReadAsync<MyWorkResponse>()).Offers);
+        Assert.Equal(
+            HttpStatusCode.NotFound,
+            (await externalClient.PostAsJsonAsync($"{MyWork}/offers/{offer.Id}/decline", new MyDeclineRequest("Too far", null))).StatusCode);
+
+        // Declined by the auditor, with a reason from the list. Some reasons need details.
         await EnrollmentsTests.AssertFieldAsync(
-            await operations.PostAsJsonAsync($"{Offers}/{offer.Id}/reply", new OfferReplyRequest("Declined", "Phone", false, "Did not feel like it")), "Reason");
+            await employeeClient.PostAsJsonAsync($"{MyWork}/offers/{offer.Id}/decline", new MyDeclineRequest("Did not feel like it", null)), "Reason");
         await EnrollmentsTests.AssertFieldAsync(
-            await operations.PostAsJsonAsync($"{Offers}/{offer.Id}/reply", new OfferReplyRequest("Accepted", "Phone", false, null)), "ConflictConfirmed");
-        var declined = await (await operations.PostAsJsonAsync($"{Offers}/{offer.Id}/reply", new OfferReplyRequest("Declined", "Phone", false, "Too far")))
-            .ReadAsync<OfferLine>();
+            await employeeClient.PostAsJsonAsync($"{MyWork}/offers/{offer.Id}/decline", new MyDeclineRequest("Other", " ")), "Details");
+        await EnrollmentsTests.AssertFieldAsync(
+            await employeeClient.PostAsJsonAsync($"{MyWork}/offers/{offer.Id}/accept", new MyAcceptRequest(null, null, false)), "Conflict");
+        await EnrollmentsTests.AssertFieldAsync(
+            await employeeClient.PostAsJsonAsync($"{MyWork}/offers/{offer.Id}/accept", new MyAcceptRequest(false, null, false)), "Agreed");
+        await EnrollmentsTests.AssertFieldAsync(
+            await employeeClient.PostAsJsonAsync($"{MyWork}/offers/{offer.Id}/accept", new MyAcceptRequest(true, null, false)), "ConflictDetails");
+        Assert.Equal(
+            "Declined",
+            (await (await employeeClient.PostAsJsonAsync($"{MyWork}/offers/{offer.Id}/decline", new MyDeclineRequest("Too far", null))).ReadAsync<MyReplyResponse>()).Status);
+        Assert.Equal(
+            "offers.closed",
+            await (await employeeClient.PostAsJsonAsync($"{MyWork}/offers/{offer.Id}/decline", new MyDeclineRequest("Too far", null)))
+                .ReadProblemCodeAsync(HttpStatusCode.Conflict));
+        var declined = (await (await operations.GetAsync(Offers)).ReadAsync<OfferListResponse>()).Items.Single(o => o.Id == offer.Id);
         Assert.Equal("Declined", declined.Status);
         Assert.Equal("Too far", declined.Reason);
         Assert.True(declined.AuditOpen);
@@ -171,12 +202,15 @@ public class AllocationTests(CrmApiFactory factory)
 
         // A conflict declared after the offer went out stops the acceptance (FR-SCH-11).
         (await operations.PostAsJsonAsync($"{Auditors}/{external.Id}/availability", new AvailabilityRequest("Leave", "Sick leave", first, first))).EnsureSuccessStatusCode();
+        // The external auditor sees their fee. The offer goes back to Operations when the checks fail.
+        Assert.Equal(now.Fee, (await (await externalClient.GetAsync(MyWork)).ReadAsync<MyWorkResponse>()).Offers.Single().Fee);
         Assert.Equal(
             "offers.no_longer_passes",
-            await (await operations.PostAsJsonAsync($"{Offers}/{second.Id}/reply", new OfferReplyRequest("Accepted", "Email", true, null)))
+            await (await externalClient.PostAsJsonAsync($"{MyWork}/offers/{second.Id}/accept", new MyAcceptRequest(false, null, true)))
                 .ReadProblemCodeAsync(HttpStatusCode.Conflict));
-        var withdrawn = await (await operations.PostAsync($"{Offers}/{second.Id}/withdraw", null)).ReadAsync<OfferLine>();
+        var withdrawn = (await (await operations.GetAsync(Offers)).ReadAsync<OfferListResponse>()).Items.Single(o => o.Id == second.Id);
         Assert.Equal("Withdrawn", withdrawn.Status);
+        Assert.NotNull(withdrawn.Reason);
 
         // Operations moves the audit to a day the employee is free, offers it again, and the employee accepts.
         var moved = await (await operations.PutAsJsonAsync($"{url}/dates", new SetDatesRequest("Announced", null, null, first.AddDays(3), true)))
@@ -185,9 +219,15 @@ public class AllocationTests(CrmApiFactory factory)
         Assert.Null(moved.Date.WindowFrom);
         Assert.Equal(first.AddDays(3), (await (await admin.GetAsync(url)).ReadAsync<AllocationDetail>()).Date.FirstDay);
         var third = await (await operations.PostAsJsonAsync($"{url}/offers", new SendOfferRequest(employee.Id, null, 48, ["In-app"], null))).ReadAsync<OfferLine>();
-        var assigned = await (await operations.PostAsJsonAsync($"{Offers}/{third.Id}/reply", new OfferReplyRequest("Accepted", "Phone", true, null))).ReadAsync<OfferLine>();
+        var reply = await (await employeeClient.PostAsJsonAsync($"{MyWork}/offers/{third.Id}/accept", new MyAcceptRequest(false, null, true)))
+            .ReadAsync<MyReplyResponse>();
+        Assert.Equal(("Accepted", first.AddDays(3)), (reply.Status, reply.FirstDay!.Value));
+        var assigned = (await (await operations.GetAsync(Offers)).ReadAsync<OfferListResponse>()).Items.Single(o => o.Id == third.Id);
         Assert.Equal("Accepted", assigned.Status);
         Assert.False(assigned.AuditOpen);
+        var booked = Assert.Single((await (await employeeClient.GetAsync(MyWork)).ReadAsync<MyWorkResponse>()).Booked);
+        Assert.Equal((waiting.AuditId, first.AddDays(3), "Scheduled"), (booked.AuditId, booked.FirstDay, booked.Status));
+        Assert.NotNull(booked.Address);
         Assert.Equal(
             "offers.closed",
             await (await operations.PostAsync($"{Offers}/{third.Id}/remind", null)).ReadProblemCodeAsync(HttpStatusCode.Conflict));

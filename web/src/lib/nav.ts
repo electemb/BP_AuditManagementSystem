@@ -2,9 +2,9 @@ import type { Profile } from "./types";
 
 // The main menu, in the order of the approved design. An entry shows when the signed-in
 // user holds any of its permissions; the API enforces the same permissions on every call.
-// Auditors hold permissions for their own records only, and see only the entries made for that.
+// Auditors hold permissions for their own records only. They get a menu of their own, so this one counts only what is held for everything.
 
-export type NavItem = { href: string; label: string; icon: string; anyOf?: string[]; built?: boolean; own?: boolean };
+export type NavItem = { href: string; label: string; icon: string; anyOf?: string[]; built?: boolean };
 export type NavGroup = { title: string; items: NavItem[] };
 
 const READ = {
@@ -75,7 +75,7 @@ export const NAV: NavGroup[] = [
     items: [
       { href: "/auditors", label: "Auditor pool", icon: "users", anyOf: READ.pool, built: true },
       { href: "/audit-firms", label: "Audit firms", icon: "briefcase", anyOf: READ.pool, built: true },
-      { href: "/code-of-conduct", label: "Code of conduct", icon: "scroll-text", anyOf: READ.pool, built: true, own: true },
+      { href: "/code-of-conduct", label: "Code of conduct", icon: "scroll-text", anyOf: READ.pool, built: true },
       { href: "/payables", label: "Auditor payables", icon: "wallet", anyOf: READ.payables },
     ],
   },
@@ -102,8 +102,8 @@ export function navFor(profile: Profile): NavGroup[] {
   return NAV.map((group) => ({
     title: group.title,
     items: group.items.filter((item) => {
-      if (!item.anyOf) return profile.userType === "Employee" || item.href === "/dashboard";
-      return item.anyOf.some((permission) => profile.permissions[permission] === "All" || (item.own && permission in profile.permissions));
+      if (!item.anyOf) return true;
+      return item.anyOf.some((permission) => profile.permissions[permission] === "All");
     }),
   })).filter((group) => group.items.length > 0);
 }

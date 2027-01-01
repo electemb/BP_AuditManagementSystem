@@ -20,6 +20,14 @@ export function can(profile: Profile, permission: string): boolean {
   return permission in profile.permissions;
 }
 
+/**
+ * Whether the user works as an auditor: full-time auditors are staff accounts and the others
+ * are auditor accounts, but all of them answer offers, and only their own.
+ */
+export function isAuditor(profile: Profile): boolean {
+  return profile.permissions["offers.respond"] === "Own";
+}
+
 export const PERMISSIONS = {
   readUsers: "admin.users.read",
   manageUsers: "admin.users.manage",

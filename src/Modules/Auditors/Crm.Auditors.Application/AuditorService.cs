@@ -52,6 +52,9 @@ public sealed class AuditorService(
     public async Task<AuditorOptionsResponse> OptionsAsync(CancellationToken cancellationToken)
     {
         var mayRead = await access.MayReadAsync(cancellationToken);
+
+        // An auditor needs the clients' names to declare a conflict of interest.
+        var seesCompanies = mayRead || await access.HoldsOwnAsync(Permissions.AuditorPool.Read, cancellationToken);
         return new AuditorOptionsResponse(
             [.. AuditorLists.Cities.Keys.Order(StringComparer.Ordinal)],
             AuditorLists.Languages,
@@ -63,7 +66,7 @@ public sealed class AuditorService(
             mayRead
                 ? [.. (await firms.ListAsync(cancellationToken)).Where(f => f.Status == FirmStatus.Active).Select(f => new FirmOption(f.Id, f.Name, f.City))]
                 : [],
-            mayRead ? [.. (await companies.ListAsync(cancellationToken)).Select(c => new CompanyOption(c.Id, c.Name))] : [],
+            seesCompanies ? [.. (await companies.ListAsync(cancellationToken)).Select(c => new CompanyOption(c.Id, c.Name))] : [],
             access.Today);
     }
 
@@ -124,7 +127,8 @@ public sealed class AuditorService(
     public async Task<Result<AuditorResponse>> SaveQualificationAsync(
         Guid id, Guid? qualificationId, QualificationLine line, UploadFile? proof, CancellationToken cancellationToken)
     {
-        var (auditor, error) = await reader.FindForUpdateAsync(id, cancellationToken);
+        // An auditor may add a qualification of their own. Changing one is for the office.
+        var (auditor, error) = await reader.FindForUpdateAsync(id, cancellationToken, ownToo: qualificationId is null);
         if (error is not null)
         {
             return error;
@@ -233,7 +237,7 @@ public sealed class AuditorService(
 
     public async Task<Result<AuditorResponse>> AddAvailabilityAsync(Guid id, AvailabilityRequest request, CancellationToken cancellationToken)
     {
-        var (auditor, error) = await reader.FindForUpdateAsync(id, cancellationToken);
+        var (auditor, error) = await reader.FindForUpdateAsync(id, cancellationToken, ownToo: true);
         if (error is not null)
         {
             return error;
@@ -243,6 +247,20 @@ public sealed class AuditorService(
         if (kind == AvailabilityKind.Available && !auditor!.IsExternal)
         {
             return AuditorsErrors.Field("auditors.availability_internal", "kind", "Employees are available on working days, so only leave is recorded.");
+        }
+
+        // The office may record the past and correct overlaps. An auditor plans ahead.
+        if (!await access.MayUpdateAsync(cancellationToken))
+        {
+            if (request.From!.Value < access.Today)
+            {
+                return AuditorsErrors.Field("auditors.availability_past", "from", "Choose dates from today onwards.");
+            }
+
+            if (auditor!.OverlapsAvailability(kind, request.From.Value, request.To!.Value))
+            {
+                return AuditorsErrors.Field("auditors.availability_overlap", "from", "These overlap dates you already added.");
+            }
         }
 
         var label = kind == AvailabilityKind.Leave ? request.Label! : string.Empty;
@@ -256,7 +274,7 @@ public sealed class AuditorService(
 
     public async Task<Result<AuditorResponse>> RemoveAvailabilityAsync(Guid id, Guid periodId, CancellationToken cancellationToken)
     {
-        var (auditor, error) = await reader.FindForUpdateAsync(id, cancellationToken);
+        var (auditor, error) = await reader.FindForUpdateAsync(id, cancellationToken, ownToo: true);
         if (error is not null)
         {
             return error;

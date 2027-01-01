@@ -29,7 +29,7 @@ public sealed class AuditorCvService(
     public async Task<Result<AuditorResponse>> SaveAsync(
         Guid id, Guid? entryId, CvLine line, UploadFile? file, CancellationToken cancellationToken)
     {
-        var (auditor, error) = await reader.FindForUpdateAsync(id, cancellationToken);
+        var (auditor, error) = await reader.FindForUpdateAsync(id, cancellationToken, ownToo: true);
         if (error is not null)
         {
             return error;
@@ -82,7 +82,7 @@ public sealed class AuditorCvService(
 
     public async Task<Result<AuditorResponse>> RemoveAsync(Guid id, Guid entryId, CancellationToken cancellationToken)
     {
-        var (auditor, error) = await reader.FindForUpdateAsync(id, cancellationToken);
+        var (auditor, error) = await reader.FindForUpdateAsync(id, cancellationToken, ownToo: true);
         if (error is not null)
         {
             return error;
@@ -130,7 +130,7 @@ public sealed class AuditorCvService(
     public async Task<Result<AuditorResponse>> AddPastAuditAsync(
         Guid id, PastAuditRequest request, UploadFile? proof, CancellationToken cancellationToken)
     {
-        var (auditor, error) = await reader.FindForUpdateAsync(id, cancellationToken);
+        var (auditor, error) = await reader.FindForUpdateAsync(id, cancellationToken, ownToo: true);
         if (error is not null)
         {
             return error;

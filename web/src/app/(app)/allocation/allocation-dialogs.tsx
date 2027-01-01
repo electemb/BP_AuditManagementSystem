@@ -6,11 +6,9 @@ import { ConfirmBox, Overlay, useToast } from "@/components/overlay";
 import { Button, DescriptionList, Icon, Note, Panel } from "@/components/ui";
 import { formatDate, plural } from "@/lib/format";
 import type { AllocationDetail, Candidate, OfferLine } from "@/lib/scheduling-types";
-import { recordReply, remindOffer, removeAuditor, sendOffer, setDates, withdrawOffer } from "./actions";
+import { remindOffer, removeAuditor, sendOffer, setDates, withdrawOffer } from "./actions";
 import {
-  DECLINE_REASONS,
   EXPIRY_CHOICES,
-  REPLY_CHANNELS,
   SEND_CHANNELS,
   checkDates,
   checkFee,
@@ -18,7 +16,6 @@ import {
   rangeText,
   type DateValues,
   type OfferValues,
-  type ReplyValues,
 } from "./allocation-model";
 
 type Saved = (message: string) => void;
@@ -176,68 +173,23 @@ export function RulesBox({ audit, candidate, onClose }: { audit: AllocationDetai
   );
 }
 
-/** A stopgap until auditors have their own sign-in: the auditor answers outside the system and Operations records it. */
-function ReplyForm({ offer, onClose, onSaved }: { offer: OfferLine; onClose: () => void; onSaved: Saved }) {
-  const form = useFormModel<ReplyValues>({ reply: "", channel: "", conflictConfirmed: false, reason: "" }, (values) => {
-    const errors: Record<string, string> = {};
-    if (!values.reply) errors.reply = "Choose the reply.";
-    if (!values.channel) errors.channel = "Select how they replied.";
-    if (values.reply === "Accepted" && !values.conflictConfirmed) errors.conflictConfirmed = "Ask about conflicts before you accept.";
-    if (values.reply === "Declined" && !values.reason) errors.reason = "Select the reason.";
-    return errors;
-  });
-  return (
-    <FormOverlay
-      form={form}
-      title={`Record ${offer.auditorName}’s reply`}
-      description={`${offer.auditNumber}, ${offer.facilityName}`}
-      submitLabel="Save reply"
-      onClose={onClose}
-      onSubmit={() => form.submit((values) => recordReply(offer.id, values), onSaved)}
-    >
-      <Section>
-        <RadioCards
-          form={form}
-          name="reply"
-          label="Reply"
-          required
-          options={[
-            { value: "Accepted", label: "Accepted", sub: "The audit is scheduled" },
-            { value: "Declined", label: "Declined", sub: "Choose another auditor" },
-          ]}
-        />
-        <SelectInput form={form} name="channel" label="How did they reply?" required span={12} options={REPLY_CHANNELS} />
-        {form.values.reply === "Accepted" ? <Check form={form} name="conflictConfirmed" label="They confirmed no conflict of interest with this client" required /> : null}
-        {form.values.reply === "Declined" ? <SelectInput form={form} name="reason" label="Reason" required span={12} options={DECLINE_REASONS} /> : null}
-      </Section>
-    </FormOverlay>
-  );
-}
-
-type OfferDialog = { kind: "reply" | "withdraw" | "remove"; offer: OfferLine };
+type OfferDialog = { kind: "withdraw" | "remove"; offer: OfferLine };
 
 /**
- * What can be done to an offer once it is out: remind, record the reply, withdraw it, or take
+ * What Operations can do to an offer once it is out: remind, withdraw it, or take
  * the auditor off again. Allocation and the offers list both use it.
  */
 export function useOfferDialogs() {
   const toast = useToast();
   const [dialog, setDialog] = useState<OfferDialog | null>(null);
   const close = () => setDialog(null);
-  const saved: Saved = (message) => {
-    close();
-    toast(message);
-  };
-
   async function run(action: Promise<{ ok: true; message: string } | { ok: false; error: string }>) {
     const result = await action;
     toast(result.ok ? result.message : result.error, !result.ok);
   }
 
   const offer = dialog?.offer;
-  const element = !dialog || !offer ? null : dialog.kind === "reply" ? (
-    <ReplyForm offer={offer} onClose={close} onSaved={saved} />
-  ) : dialog.kind === "withdraw" ? (
+  const element = !dialog || !offer ? null : dialog.kind === "withdraw" ? (
     <ConfirmBox
       title="Withdraw this offer?"
       description={`${offer.auditorName} will no longer see it.`}
@@ -260,7 +212,6 @@ export function useOfferDialogs() {
 
   return {
     remind: (line: OfferLine) => void run(remindOffer(line.id)),
-    reply: (line: OfferLine) => setDialog({ kind: "reply", offer: line }),
     withdraw: (line: OfferLine) => setDialog({ kind: "withdraw", offer: line }),
     remove: (line: OfferLine) => setDialog({ kind: "remove", offer: line }),
     element,
