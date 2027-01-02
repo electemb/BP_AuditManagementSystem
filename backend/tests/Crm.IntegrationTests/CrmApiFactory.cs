@@ -61,6 +61,7 @@ public sealed class CrmApiFactory : WebApplicationFactory<Program>, IAsyncLifeti
         builder.UseSetting("ConnectionStrings:Crm", ConnectionString);
         builder.UseSetting("Database:MigrateOnStartup", "true");
         builder.UseSetting("RateLimiting:AuthPermitsPerMinute", "100000");
+        builder.UseSetting("RateLimiting:PublicFormPermitsPerMinute", "100000");
         builder.UseSetting("Identity:Jwt:SigningKey", "integration-test-signing-key-0123456789-abcdef");
         builder.UseSetting("Identity:RefreshReuseGraceSeconds", "0");
         builder.UseSetting("Storage:LocalRoot", StorageRoot);

@@ -17,6 +17,7 @@ namespace Crm.Scheduling.Application;
 public sealed class AuditService(
     IAuditRepository audits,
     IOfferRepository offers,
+    IPortalRepository portals,
     ISchedulingUnitOfWork unitOfWork,
     AuditIntake intake,
     SchedulingReader reader,
@@ -41,7 +42,16 @@ public sealed class AuditService(
         var rights = await access.RightsAsync(cancellationToken);
         await intake.RefreshAsync(cancellationToken);
         var all = await audits.ListAsync(null, cancellationToken);
-        return new AuditListResponse(await reader.ToItemsAsync(all, rights, cancellationToken), rights.SetDates);
+        var items = await reader.ToItemsAsync(all, rights, cancellationToken);
+        var view = await access.PortalViewAsync(cancellationToken);
+        if (view != PortalView.None)
+        {
+            var references = (await portals.ListAsync(cancellationToken)).ToDictionary(r => r.AuditId, r => r.Reference);
+            var seen = all.Where(a => view.Sees(a)).Select(a => a.Id).ToHashSet();
+            items = [.. items.Select(i => seen.Contains(i.AuditId) ? i with { PortalReference = references.GetValueOrDefault(i.AuditId) } : i)];
+        }
+
+        return new AuditListResponse(items, rights.SetDates);
     }
 
     public async Task<Result<AuditDetail>> GetAsync(Guid auditId, CancellationToken cancellationToken)
@@ -199,6 +209,7 @@ public sealed class AuditService(
         var research = await access.MayAsync(Permissions.Research.Read, cancellationToken);
 
         var reviews = await access.MayAsync(Permissions.Review.Read, cancellationToken);
+        var portal = (await access.PortalViewAsync(cancellationToken)).Sees(found);
 
         var sees = rights.SeesDateOf(found);
         var site = names.Site(found);
@@ -223,7 +234,7 @@ public sealed class AuditService(
             made?.Select(o => SchedulingReader.ToLine(o, found, names)).ToList(),
             [
                 .. history.Select(e => new AuditHistoryLine(
-                    e.Kind.ToString(), (sees || !MayNameDate(e)) && (reviews || !IsReview(e)) ? e.Detail : null, e.RequestedBy, billing ? e.Charge : null, e.At)),
+                    e.Kind.ToString(), (sees || !MayNameDate(e)) && (reviews || !IsReview(e)) && (portal || e.Kind != AuditEventKind.SubmittedOnPortal) ? e.Detail : null, e.RequestedBy, billing ? e.Charge : null, e.At)),
             ],
             rights.SetDates ? SchedulingReader.EditView(found, rights) : null,
             [.. (site?.ClosedPeriods ?? []).Select(c => new ClosedDays(c.From, c.To, c.Reason))],

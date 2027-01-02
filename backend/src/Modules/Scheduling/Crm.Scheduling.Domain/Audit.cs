@@ -17,6 +17,12 @@ public enum AuditStatus
 
     /// <summary>Sent back by the Reviewer. The auditor corrects the record and sends it again.</summary>
     Returned,
+
+    /// <summary>The auditor's record is submitted on the portal, and the report is awaited.</summary>
+    SubmittedOnPortal,
+
+    /// <summary>The client has the report. Findings come next.</summary>
+    ReportReleased,
     Cancelled,
 }
 
@@ -126,7 +132,13 @@ public sealed class Audit
 
     /// <summary>Once the auditor has arrived, the day is no longer a secret to anyone who can see the audit.</summary>
     public bool DateIsOpen =>
-        Status is AuditStatus.InProgress or AuditStatus.FieldworkDone or AuditStatus.UnderReview or AuditStatus.Returned;
+        Status is not (AuditStatus.ReadyToSchedule or AuditStatus.Scheduled or AuditStatus.Cancelled);
+
+    /// <summary>The auditor has left, so the record on the portal can be kept and followed.</summary>
+    public bool IsAfterFieldwork => DateIsOpen && Status != AuditStatus.InProgress;
+
+    /// <summary>The client has the report. From then on Sales may see the portal record (SRS section 2.3).</summary>
+    public bool IsReleased => Status == AuditStatus.ReportReleased;
 
     /// <summary>Fieldwork is done and the auditor is completing the record, for the first time or after a return.</summary>
     public bool AwaitsSubmission => Status is AuditStatus.FieldworkDone or AuditStatus.Returned;
@@ -350,6 +362,30 @@ public sealed class Audit
     {
         UpdatedAt = now;
         Record(AuditEventKind.ReviewApproved, comments, now);
+    }
+
+    /// <summary>An approved review comes before the submission, unless the scheme needs none (acceptance criterion AC 6).</summary>
+    public bool CanSubmitOnPortal(bool reviewNeeded, bool reviewApproved) =>
+        Status == AuditStatus.UnderReview ? reviewApproved : AwaitsSubmission && !reviewNeeded;
+
+    public void SubmitOnPortal(string detail, DateTimeOffset now)
+    {
+        Status = AuditStatus.SubmittedOnPortal;
+        UpdatedAt = now;
+        Record(AuditEventKind.SubmittedOnPortal, detail, now);
+    }
+
+    public bool ReleaseReport(string detail, DateTimeOffset now)
+    {
+        if (Status != AuditStatus.SubmittedOnPortal)
+        {
+            return false;
+        }
+
+        Status = AuditStatus.ReportReleased;
+        UpdatedAt = now;
+        Record(AuditEventKind.ReportReleased, detail, now);
+        return true;
     }
 }
 

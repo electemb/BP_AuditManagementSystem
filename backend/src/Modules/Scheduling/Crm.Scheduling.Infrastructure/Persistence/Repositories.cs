@@ -120,14 +120,23 @@ internal sealed class ReviewRepository(SchedulingDbContext db) : IReviewReposito
 {
     public void Add(AuditReview review) => db.Reviews.Add(review);
 
-    public void Add(PortalRecord record) => db.PortalRecords.Add(record);
-
     public Task<AuditReview?> FindAsync(Guid auditId, CancellationToken cancellationToken) =>
         db.Reviews.SingleOrDefaultAsync(r => r.AuditId == auditId, cancellationToken);
 
-    public Task<PortalRecord?> FindPortalAsync(Guid auditId, CancellationToken cancellationToken) =>
-        db.PortalRecords.SingleOrDefaultAsync(r => r.AuditId == auditId, cancellationToken);
-
     public async Task<IReadOnlyList<AuditReview>> ListAsync(CancellationToken cancellationToken) =>
         await db.Reviews.AsNoTracking().OrderByDescending(r => r.SentAt).ToListAsync(cancellationToken);
+}
+
+internal sealed class PortalRepository(SchedulingDbContext db) : IPortalRepository
+{
+    public void Add(PortalRecord record) => db.PortalRecords.Add(record);
+
+    public Task<PortalRecord?> FindAsync(Guid auditId, CancellationToken cancellationToken) =>
+        db.PortalRecords.Include(r => r.Steps).SingleOrDefaultAsync(r => r.AuditId == auditId, cancellationToken);
+
+    public Task<PortalRecord?> FindByLinkAsync(string tokenHash, CancellationToken cancellationToken) =>
+        db.PortalRecords.AsNoTracking().SingleOrDefaultAsync(r => r.ReportLinkHash == tokenHash, cancellationToken);
+
+    public async Task<IReadOnlyList<PortalRecord>> ListAsync(CancellationToken cancellationToken) =>
+        await db.PortalRecords.AsNoTracking().ToListAsync(cancellationToken);
 }

@@ -9,12 +9,13 @@ import type { AuditList, AuditListItem } from "@/lib/scheduling-types";
 import { COMMUNICATION_LABELS } from "../allocation/allocation-model";
 import { AUDIT_STATUS_LABELS } from "../visits/visit-model";
 import { useAuditDialogs } from "./audit-dialogs";
-import { BEFORE_VISIT, ON_SITE, dateValue } from "./audit-model";
+import { BEFORE_VISIT, ON_PORTAL, ON_SITE, dateValue } from "./audit-model";
 
 const SEGMENTS = [
   { label: "All" },
   { label: "Before visit", test: (row: AuditListItem) => BEFORE_VISIT.includes(row.status) },
   { label: "On site and review", test: (row: AuditListItem) => ON_SITE.includes(row.status) },
+  { label: "On portal", test: (row: AuditListItem) => ON_PORTAL.includes(row.status) },
   { label: "Cancelled", test: (row: AuditListItem) => row.status === "Cancelled" },
 ];
 
@@ -36,6 +37,7 @@ const COLUMNS: GridColumn<AuditListItem>[] = [
     render: (row) => (row.auditorName ? <Who name={row.auditorName} /> : <span className="muted">Not assigned</span>),
   },
   { key: "days", label: "Man-days", right: true, hidden: true, value: (row) => row.manDays },
+  { key: "reference", label: "Portal reference", hidden: true, value: (row) => row.portalReference ?? "" },
   { key: "status", label: "Status", value: (row) => AUDIT_STATUS_LABELS[row.status], render: (row) => <Pill>{AUDIT_STATUS_LABELS[row.status]}</Pill> },
 ];
 

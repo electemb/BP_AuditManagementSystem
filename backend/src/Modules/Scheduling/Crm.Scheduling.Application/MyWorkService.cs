@@ -36,7 +36,7 @@ public sealed class MyWorkService(
         var booked = await audits.ListBookedAsync(me.Id, cancellationToken);
         var offered = (await audits.FindManyAsync([.. mine.Select(o => o.AuditId).Distinct()], cancellationToken)).ToDictionary(a => a.Id);
         var toComplete = (await audits.ListForAuditorAsync(me.Id, cancellationToken))
-            .Where(a => a.AwaitsSubmission || a.Status == AuditStatus.UnderReview)
+            .Where(a => a.IsAfterFieldwork)
             .ToList();
         var names = await reader.NamesAsync([.. offered.Values, .. booked, .. toComplete], [], cancellationToken);
 

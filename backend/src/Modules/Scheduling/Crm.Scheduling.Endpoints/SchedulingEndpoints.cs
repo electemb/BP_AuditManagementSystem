@@ -28,6 +28,8 @@ public static class SchedulingEndpoints
         MapVisits(api.MapGroup("/visits").WithTags("Visits"));
         MapExpenses(api.MapGroup("/expenses").WithTags("Expenses"));
         MapReviews(api.MapGroup("/reviews").WithTags("Internal review"));
+        MapPortal(api.MapGroup("/portal").WithTags("Portal tracking"));
+        MapClientReport(api.MapGroup("/public/report-links/{token}").WithTags("Client links"));
         return api;
     }
 
@@ -212,7 +214,7 @@ public static class SchedulingEndpoints
             .RequirePermission(Permissions.Expenses.Read);
     }
 
-    /// <summary>The portal reference and the internal review, by audit. An auditor reaches only their own audits.</summary>
+    /// <summary>The internal review, by audit. An auditor reaches only their own audits.</summary>
     private static void MapReviews(RouteGroupBuilder reviews)
     {
         reviews.MapGet("/", async (ReviewService service, CancellationToken ct) => (await service.ListAsync(ct)).ToHttp())
@@ -221,13 +223,7 @@ public static class SchedulingEndpoints
 
         reviews.MapGet("/{auditId:guid}", async (Guid auditId, ReviewService service, CancellationToken ct) => (await service.GetAsync(auditId, ct)).ToHttp())
             .RequirePermission(Permissions.Review.Read)
-            .WithSummary("The portal reference of one audit, its review, and what the reader may do next.");
-
-        reviews.MapPut("/{auditId:guid}/portal-reference", async (Guid auditId, PortalReferenceRequest request, ReviewService service, CancellationToken ct) =>
-                (await service.SaveReferenceAsync(auditId, request, ct)).ToHttp())
-            .Validate<PortalReferenceRequest>()
-            .RequirePermission(Permissions.Portal.Update)
-            .WithSummary("Add or correct where the audit is on the portal, after fieldwork.");
+            .WithSummary("The internal review of one audit, and what the reader may do next.");
 
         reviews.MapPost("/{auditId:guid}/send", async (Guid auditId, HttpRequest http, ReviewService service, CancellationToken ct) =>
             {
@@ -260,6 +256,76 @@ public static class SchedulingEndpoints
         reviews.MapGet("/{auditId:guid}/draft", async (Guid auditId, ReviewService service, CancellationToken ct) =>
                 ToFile(await service.OpenDraftAsync(auditId, ct)))
             .RequirePermission(Permissions.Review.Read);
+    }
+
+    /// <summary>Where audits stand on the portal of their scheme. An auditor reaches only their own audits.</summary>
+    private static void MapPortal(RouteGroupBuilder portal)
+    {
+        portal.MapGet("/", async (PortalService service, CancellationToken ct) => (await service.ListAsync(ct)).ToHttp())
+            .RequirePermission(Permissions.Portal.Read)
+            .WithSummary("Every audit after fieldwork. Sales see those whose report is released.");
+
+        portal.MapGet("/{auditId:guid}", async (Guid auditId, PortalService service, CancellationToken ct) => (await service.GetAsync(auditId, ct)).ToHttp())
+            .RequirePermission(Permissions.Portal.Read);
+
+        portal.MapPut("/{auditId:guid}/reference", async (Guid auditId, PortalReferenceRequest request, PortalService service, CancellationToken ct) =>
+                (await service.SaveReferenceAsync(auditId, request, ct)).ToHttp())
+            .Validate<PortalReferenceRequest>()
+            .RequirePermission(Permissions.Portal.Update)
+            .WithSummary("Add or correct where the audit is on the portal, after fieldwork.");
+
+        portal.MapPost("/{auditId:guid}/stage", async (Guid auditId, PortalStageRequest request, PortalService service, CancellationToken ct) =>
+                (await service.MoveAsync(auditId, request, ct)).ToHttp())
+            .Validate<PortalStageRequest>()
+            .RequirePermission(Permissions.Portal.Update)
+            .WithSummary("Record that a later stage is reached. Stages in between count as reached on the same day.");
+
+        portal.MapPost("/{auditId:guid}/submission", async (Guid auditId, PortalSubmissionRequest request, PortalService service, CancellationToken ct) =>
+                (await service.SubmitAsync(auditId, request, ct)).ToHttp())
+            .Validate<PortalSubmissionRequest>()
+            .RequirePermission(Permissions.Portal.Update)
+            .WithSummary("Record that the audit was submitted on the portal, after an approved review where the scheme needs one.");
+
+        portal.MapPost("/{auditId:guid}/release", async (Guid auditId, HttpRequest http, PortalService service, CancellationToken ct) =>
+            {
+                if (!http.HasFormContentType)
+                {
+                    return Results.Problem("Send this as multipart form data.", statusCode: StatusCodes.Status415UnsupportedMediaType);
+                }
+
+                var form = await http.ReadFormAsync(ct);
+                var request = new ReleaseReportRequest(
+                    form["method"], DateOnly.TryParseExact(form["publishedOn"], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null);
+                var file = form.Files.GetFile("file");
+                await using var content = file?.OpenReadStream();
+                return (await service.ReleaseAsync(
+                    auditId, request,
+                    file is null || content is null ? null : new UploadFile(content, file.FileName, ContentTypeOf(file.FileName), file.Length), ct)).ToHttp();
+            })
+            .RequirePermission(Permissions.Release.Create)
+            .WithSummary("Release the report, as multipart form data: method, publishedOn, and the report as file for a secure link.");
+
+        portal.MapPost("/{auditId:guid}/link", async (Guid auditId, PortalService service, CancellationToken ct) => (await service.IssueLinkAsync(auditId, ct)).ToHttp())
+            .RequirePermission(Permissions.Release.Update)
+            .WithSummary("Make a new link to the stored report for the client. Any earlier link stops working.");
+
+        portal.MapPost("/{auditId:guid}/remind", async (Guid auditId, PortalService service, CancellationToken ct) => (await service.RemindAsync(auditId, ct)).ToHttp())
+            .RequirePermission(Permissions.Portal.Update);
+
+        portal.MapGet("/{auditId:guid}/report", async (Guid auditId, PortalService service, CancellationToken ct) => ToFile(await service.OpenReportAsync(auditId, ct)))
+            .RequirePermission(Permissions.Release.Read);
+    }
+
+    /// <summary>The report for a client with no account. The secret in the link is what lets them in.</summary>
+    private static void MapClientReport(RouteGroupBuilder link)
+    {
+        link.MapGet("/", async (string token, PortalService service, CancellationToken ct) => (await service.GetForClientAsync(token, ct)).ToHttp())
+            .AllowAnonymous()
+            .RequireRateLimiting(RateLimitPolicies.PublicForms);
+
+        link.MapGet("/file", async (string token, PortalService service, CancellationToken ct) => ToFile(await service.OpenForClientAsync(token, ct)))
+            .AllowAnonymous()
+            .RequireRateLimiting(RateLimitPolicies.PublicForms);
     }
 
     private static IResult ToFile(Result<StoredFileContent> result) =>

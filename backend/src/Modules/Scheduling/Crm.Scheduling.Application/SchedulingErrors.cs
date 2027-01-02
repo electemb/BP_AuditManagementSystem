@@ -52,6 +52,23 @@ internal static class SchedulingErrors
     public static readonly Error NotAfterFieldwork = Error.Conflict(
         "reviews.not_after_fieldwork", "This is open after fieldwork, until the audit is sent for review.");
 
+    public static readonly Error NotReleased = Error.Forbidden("portal.not_released", "The portal record is shown after the report is released.");
+
+    public static readonly Error StageReached = Error.Conflict("portal.stage_reached", "This stage is already reached. Open the audit again.");
+
+    public static readonly Error NotReadyToSubmit = Error.Conflict(
+        "portal.not_ready", "An audit is submitted once, after fieldwork and after its internal review is approved.");
+
+    public static readonly Error NotReadyToRelease = Error.Conflict("portal.not_submitted", "A report is released once, after the audit is submitted on the portal.");
+
+    public static readonly Error NotLate = Error.Conflict("portal.not_late", "This audit is not late, so there is nothing to remind about.");
+
+    public static readonly Error NoStoredReport = Error.NotFound("portal.no_report", "There is no stored report for this audit.");
+
+    public static readonly Error ReportLinkNotFound = Error.NotFound("report_links.not_found", "This link is not valid.");
+
+    public static readonly Error ReportLinkExpired = Error.Conflict("report_links.expired", "This link has expired.");
+
     public static readonly Error ReviewNotNeeded = Error.Conflict("reviews.not_needed", "This scheme does not need an internal review.");
 
     public static readonly Error NoPortalReference = Error.Conflict("reviews.no_reference", "Add the portal reference first.");

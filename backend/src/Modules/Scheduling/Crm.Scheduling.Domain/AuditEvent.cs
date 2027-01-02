@@ -13,6 +13,8 @@ public enum AuditEventKind
     UnderReview,
     Returned,
     ReviewApproved,
+    SubmittedOnPortal,
+    ReportReleased,
     Cancelled,
 }
 

@@ -1,7 +1,8 @@
 namespace Crm.Scheduling.Contracts;
 
 /// <summary>One audit on the list of all audits.</summary>
-/// <param name="Status">ReadyToSchedule, Scheduled, InProgress, FieldworkDone, UnderReview, Returned or Cancelled.</param>
+/// <param name="Status">ReadyToSchedule, Scheduled, InProgress, FieldworkDone, UnderReview, Returned, SubmittedOnPortal, ReportReleased or Cancelled.</param>
+/// <param name="PortalReference">Null when there is none, or the reader may not see it yet.</param>
 /// <param name="Date">The dates as the reader may see them.</param>
 public sealed record AuditListItem(
     Guid AuditId,
@@ -14,7 +15,8 @@ public sealed record AuditListItem(
     Guid? AuditorId,
     string? AuditorName,
     int ManDays,
-    string Status);
+    string Status,
+    string? PortalReference = null);
 
 /// <param name="CanUpdate">The reader may allocate, reschedule, reassign and cancel.</param>
 public sealed record AuditListResponse(IReadOnlyList<AuditListItem> Items, bool CanUpdate);
@@ -44,9 +46,10 @@ public sealed record AuditFacility(
 /// <param name="Decision">Go, GoWithConditions or NoGo. Null while it is open.</param>
 public sealed record AuditResearch(string Risk, string? Decision, string? Conditions);
 
-/// <param name="Kind">ReadyToSchedule, Scheduled, Rescheduled, Reassigned, InProgress, FieldworkDone, UnderReview, Returned, ReviewApproved or Cancelled.</param>
+/// <param name="Kind">ReadyToSchedule, Scheduled, Rescheduled, Reassigned, InProgress, FieldworkDone, UnderReview, Returned, ReviewApproved, SubmittedOnPortal, ReportReleased or Cancelled.</param>
 /// <param name="Detail">
-/// Left out when a reason may name a date the reader may not know, and of the internal review for a reader without access to it.
+/// Left out when a reason may name a date the reader may not know, of the internal review for a reader without access
+/// to it, and of the portal submission for a reader who sees the portal record only after release.
 /// </param>
 /// <param name="Charge">What Finance is to bill. Null when there is none, or the reader does not work with billing.</param>
 public sealed record AuditHistoryLine(string Kind, string? Detail, string? RequestedBy, decimal? Charge, DateTimeOffset At);

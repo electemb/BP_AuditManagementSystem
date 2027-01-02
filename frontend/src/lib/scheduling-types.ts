@@ -145,7 +145,7 @@ export type MyAudit = {
 export type MyWork = {
   offers: MyOffer[];
   booked: MyAudit[];
-  /** Audits after fieldwork that are not yet submitted on the portal. */
+  /** Audits after fieldwork, latest first. */
   toComplete: MyAudit[];
   external: boolean;
   conductAccepted: boolean;
@@ -216,7 +216,7 @@ export type ExpenseLine = {
 
 export type ExpenseList = { items: ExpenseLine[]; canApprove: boolean };
 
-export type AuditStatus = "ReadyToSchedule" | "Scheduled" | "InProgress" | "FieldworkDone" | "UnderReview" | "Returned" | "Cancelled";
+export type AuditStatus = "ReadyToSchedule" | "Scheduled" | "InProgress" | "FieldworkDone" | "UnderReview" | "Returned" | "SubmittedOnPortal" | "ReportReleased" | "Cancelled";
 
 /** One audit with its visit and claims, for the office and for the auditor who has it. */
 export type AuditVisit = {
@@ -274,6 +274,8 @@ export type AuditListItem = {
   auditorName: string | null;
   manDays: number;
   status: AuditStatus;
+  /** Null when there is none, or this reader may not see it yet. */
+  portalReference: string | null;
 };
 
 export type AuditList = { items: AuditListItem[]; canUpdate: boolean };
@@ -290,6 +292,8 @@ export type AuditEventKind =
   | "UnderReview"
   | "Returned"
   | "ReviewApproved"
+  | "SubmittedOnPortal"
+  | "ReportReleased"
   | "Cancelled";
 
 export type AuditHistoryLine = { kind: AuditEventKind; detail: string | null; requestedBy: string | null; charge: number | null; at: string };
@@ -366,7 +370,7 @@ export type ReviewLine = {
 
 export type ReviewList = { items: ReviewLine[]; radiusMetres: number };
 
-/** The portal reference of one audit, its internal review, and what this reader may do next. */
+/** The internal review of one audit, where its record is on the portal, and what this reader may do next. */
 export type AuditReview = {
   auditId: string;
   needed: boolean;
@@ -388,5 +392,72 @@ export type AuditReview = {
   /** Only when Operations confirmed the visit. */
   manualReason: string | null;
   reviewers: { id: string; name: string }[];
-  can: { editReference: boolean; send: boolean; decide: boolean; ownAudit: boolean };
+  can: { send: boolean; decide: boolean; ownAudit: boolean };
+};
+
+// ---------- Portal tracking ----------
+
+/** One audit on the portal tracking list. */
+export type PortalLine = {
+  auditId: string;
+  number: string;
+  companyName: string;
+  facilityName: string;
+  schemeName: string;
+  auditorName: string;
+  status: AuditStatus;
+  portalName: string;
+  portalUrl: string;
+  reference: string | null;
+  link: string | null;
+  /** The stages of the scheme, in order. */
+  stages: string[];
+  /** The place of the stage reached, from 0. Null without a reference. */
+  stage: number | null;
+  lastUpdateOn: string | null;
+  late: boolean;
+  submittedOn: string | null;
+  publishedOn: string | null;
+};
+
+export type PortalList = { items: PortalLine[]; canUpdate: boolean; today: string };
+
+export type ReleaseMethod = "SecureLink" | "PortalNotice";
+
+/** The record of one audit on the portal, and what this reader may do next. */
+export type AuditPortal = {
+  auditId: string;
+  schemeName: string;
+  portalName: string;
+  portalUrl: string;
+  reference: string | null;
+  link: string | null;
+  stages: { name: string; reached: boolean; reachedOn: string | null }[];
+  stage: number | null;
+  lastUpdateOn: string | null;
+  /** Days without an update, when that is more than the scheme allows. */
+  lateDays: number | null;
+  lateAfterDays: number;
+  submittedOn: string | null;
+  publishedOn: string | null;
+  storesReport: boolean;
+  reportFileName: string | null;
+  releasedThrough: ReleaseMethod | null;
+  linkExpiresAt: string | null;
+  firstDay: string | null;
+  today: string;
+  can: { editReference: boolean; updateStage: boolean; submit: boolean; release: boolean; newLink: boolean };
+  /** The secret of the client's link. Only in answer to the request that made it. */
+  linkToken: string | null;
+};
+
+/** What a client sees on their link to the report. */
+export type ClientReport = {
+  schemeName: string;
+  facilityName: string;
+  portalName: string;
+  reference: string;
+  publishedOn: string;
+  fileName: string;
+  expiresAt: string;
 };

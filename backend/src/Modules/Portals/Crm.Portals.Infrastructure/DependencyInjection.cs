@@ -10,7 +10,7 @@ namespace Crm.Portals.Infrastructure;
 
 public static class DependencyInjection
 {
-    /// <summary>Registers the scheme catalogue. Scheme administration and portal tracking come later.</summary>
+    /// <summary>Registers the scheme catalogue. Scheme administration comes later.</summary>
     public static IServiceCollection AddPortalsModule(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddDbContext<PortalsDbContext>(db => db
@@ -38,9 +38,12 @@ public static class DependencyInjection
         }
 
         db.Schemes.AddRange(
-            Scheme.Create("SMETA", "Sedex SMETA", "Sedex", "https://www.sedex.com", "Sedex site reference", true, SchemeStatus.Live, 1),
-            Scheme.Create("HIGG", "Higg FEM", "Worldly", "https://worldly.io", "Worldly facility ID", true, SchemeStatus.Live, 2),
-            Scheme.Create("SLCP", "SLCP", "Gateway", "https://slconvergence.org", "Facility ID", false, SchemeStatus.Draft, 3));
+            Scheme.Create("SMETA", "Sedex SMETA", "Sedex", "https://www.sedex.com", "Sedex site reference",
+                new SchemeTracking(true, ["Reference created", "Audit in portal", "Draft report", "Published"], 5, true), SchemeStatus.Live, 1),
+            Scheme.Create("HIGG", "Higg FEM", "Worldly", "https://worldly.io", "Worldly facility ID",
+                new SchemeTracking(true, ["Module shared", "Verification started", "Verification submitted", "Verified"], 7, false), SchemeStatus.Live, 2),
+            Scheme.Create("SLCP", "SLCP", "Gateway", "https://slconvergence.org", "Facility ID",
+                new SchemeTracking(false, ["Data shared", "Verification", "Verified"], 7, false), SchemeStatus.Draft, 3));
         await db.SaveChangesAsync(cancellationToken);
     }
 }

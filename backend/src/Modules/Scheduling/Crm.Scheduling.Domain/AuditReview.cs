@@ -1,49 +1,5 @@
 namespace Crm.Scheduling.Domain;
 
-/// <summary>Where the record of an audit is on the portal of its scheme. Added after fieldwork.</summary>
-public sealed class PortalRecord
-{
-    public const int ReferenceMaxLength = 100;
-    public const int LinkMaxLength = 500;
-
-    private PortalRecord()
-    {
-    }
-
-    public PortalRecord(Guid auditId, string reference, string link, Guid savedBy, DateTimeOffset now)
-    {
-        AuditId = auditId;
-        CreatedAt = now;
-        Update(reference, link, savedBy, now);
-    }
-
-    public Guid AuditId { get; private set; }
-
-    public string Reference { get; private set; } = string.Empty;
-
-    public string Link { get; private set; } = string.Empty;
-
-    public Guid UpdatedBy { get; private set; }
-
-    public DateTimeOffset CreatedAt { get; private set; }
-
-    public DateTimeOffset UpdatedAt { get; private set; }
-
-    public void Update(string reference, string link, Guid savedBy, DateTimeOffset now)
-    {
-        Reference = reference.Trim();
-        Link = link.Trim();
-        UpdatedBy = savedBy;
-        UpdatedAt = now;
-    }
-
-    /// <summary>A web address, without a user name or password in it. Portal passwords are never kept.</summary>
-    public static bool IsLink(string? value) =>
-        Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri)
-        && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
-        && uri.UserInfo.Length == 0;
-}
-
 public enum ReviewStatus
 {
     InReview,

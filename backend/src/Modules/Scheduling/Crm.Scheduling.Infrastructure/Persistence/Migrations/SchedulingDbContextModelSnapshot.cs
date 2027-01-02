@@ -541,17 +541,60 @@ namespace Crm.Scheduling.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<DateOnly>("LastUpdateOn")
+                        .HasColumnType("date")
+                        .HasColumnName("last_update_on");
+
                     b.Property<string>("Link")
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("link");
 
+                    b.Property<DateOnly?>("PublishedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("published_on");
+
                     b.Property<string>("Reference")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("reference");
+
+                    b.Property<DateTimeOffset?>("ReleasedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("released_at");
+
+                    b.Property<string>("ReleasedThrough")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("released_through");
+
+                    b.Property<Guid?>("ReportFileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("report_file_id");
+
+                    b.Property<string>("ReportFileName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("report_file_name");
+
+                    b.Property<DateTimeOffset?>("ReportLinkExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("report_link_expires_at");
+
+                    b.Property<string>("ReportLinkHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("report_link_hash");
+
+                    b.Property<int>("Stage")
+                        .HasColumnType("integer")
+                        .HasColumnName("stage");
+
+                    b.Property<DateOnly?>("SubmittedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("submitted_on");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -561,10 +604,53 @@ namespace Crm.Scheduling.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("updated_by");
 
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
                     b.HasKey("AuditId")
                         .HasName("pk_portal_records");
 
+                    b.HasIndex("ReportLinkHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_portal_records_report_link_hash");
+
                     b.ToTable("portal_records", "scheduling");
+                });
+
+            modelBuilder.Entity("Crm.Scheduling.Domain.PortalStep", b =>
+                {
+                    b.Property<Guid>("AuditId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("audit_id");
+
+                    b.Property<int>("Stage")
+                        .HasColumnType("integer")
+                        .HasColumnName("stage");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<DateOnly>("ReachedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("reached_on");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<Guid>("RecordedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recorded_by");
+
+                    b.HasKey("AuditId", "Stage")
+                        .HasName("pk_portal_stage_history");
+
+                    b.ToTable("portal_stage_history", "scheduling");
                 });
 
             modelBuilder.Entity("Crm.Scheduling.Domain.Visit", b =>
@@ -743,6 +829,16 @@ namespace Crm.Scheduling.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_portal_records_audits_audit_id");
                 });
 
+            modelBuilder.Entity("Crm.Scheduling.Domain.PortalStep", b =>
+                {
+                    b.HasOne("Crm.Scheduling.Domain.PortalRecord", null)
+                        .WithMany("Steps")
+                        .HasForeignKey("AuditId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_portal_stage_history_portal_records_audit_id");
+                });
+
             modelBuilder.Entity("Crm.Scheduling.Domain.Visit", b =>
                 {
                     b.HasOne("Crm.Scheduling.Domain.Audit", null)
@@ -758,6 +854,11 @@ namespace Crm.Scheduling.Infrastructure.Persistence.Migrations
                     b.Navigation("History");
 
                     b.Navigation("Schedule");
+                });
+
+            modelBuilder.Entity("Crm.Scheduling.Domain.PortalRecord", b =>
+                {
+                    b.Navigation("Steps");
                 });
 #pragma warning restore 612, 618
         }

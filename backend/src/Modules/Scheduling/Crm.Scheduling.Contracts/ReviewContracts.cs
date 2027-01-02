@@ -38,9 +38,9 @@ public sealed record ReviewerOption(Guid Id, string Name);
 
 /// <param name="Decide">The reader may approve or return it now.</param>
 /// <param name="OwnAudit">It waits for a decision the reader could make, had they not carried out the audit themselves.</param>
-public sealed record ReviewRights(bool EditReference, bool Send, bool Decide, bool OwnAudit);
+public sealed record ReviewRights(bool Send, bool Decide, bool OwnAudit);
 
-/// <summary>The portal reference of one audit and its internal review.</summary>
+/// <summary>The internal review of one audit, with where to find its record on the portal.</summary>
 /// <param name="Needed">The scheme asks for an internal review before portal submission.</param>
 /// <param name="DistanceMetres">From the facility pin to the check-in, when it was too far. Otherwise null.</param>
 /// <param name="ManualReason">Why Operations confirmed the visit. Null when the auditor checked in.</param>
@@ -55,8 +55,6 @@ public sealed record AuditReviewDetail(
     string? ManualReason,
     IReadOnlyList<ReviewerOption> Reviewers,
     ReviewRights Can);
-
-public sealed record PortalReferenceRequest(string? Reference, string? Link);
 
 public sealed record SendReviewRequest(Guid? ReviewerId, string? Note);
 

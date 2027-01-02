@@ -1,46 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { FileInput, FormOverlay, Section, SelectInput, TextArea, TextInput, useFormModel } from "@/components/fields";
+import { FileInput, FormOverlay, Section, SelectInput, TextArea, useFormModel } from "@/components/fields";
 import { ConfirmBox, useToast } from "@/components/overlay";
 import { Button, DescriptionList, Empty, Icon, Note, Panel, Pill } from "@/components/ui";
 import { downloadFile } from "@/lib/download";
 import { formatDate, plural } from "@/lib/format";
 import type { AuditReview } from "@/lib/scheduling-types";
+import { PortalLink } from "../portal/portal-parts";
 import { metres } from "../visits/visit-model";
-import { approveReview, returnReview, saveReference, sendForReview } from "./actions";
-import { REVIEW_LABELS, checkReference, referenceValues, type ReferenceValues } from "./review-model";
+import { approveReview, returnReview, sendForReview } from "./actions";
+import { REVIEW_LABELS } from "./review-model";
 
 type Saved = (message: string) => void;
 type FormProps = { audit: AuditReview; onClose: () => void; onSaved: Saved };
-
-/** The reference as a link to the record on the portal. Nothing when there is none yet. */
-export function PortalLink({ portal }: { portal: AuditReview["portal"] }) {
-  return portal.reference && portal.link ? (
-    <a href={portal.link} target="_blank" rel="noopener noreferrer">
-      {portal.reference}
-    </a>
-  ) : null;
-}
-
-function ReferenceForm({ audit, onClose, onSaved }: FormProps) {
-  const form = useFormModel<ReferenceValues>(referenceValues(audit), checkReference);
-  return (
-    <FormOverlay
-      form={form}
-      title="Portal reference"
-      description={`From ${audit.portal.portalName}. Do not enter portal passwords here.`}
-      submitLabel="Save reference"
-      onClose={onClose}
-      onSubmit={() => form.submit((values) => saveReference(audit.auditId, values), onSaved)}
-    >
-      <Section>
-        <TextInput form={form} name="reference" label="Reference" required span={12} />
-        <TextInput form={form} name="link" label="Link to the record" required span={12} />
-      </Section>
-    </FormOverlay>
-  );
-}
 
 type SendValues = { reviewerId: string; file: File | null; note: string };
 
@@ -99,12 +72,12 @@ function ApproveForm({ audit, checks, onClose, onSaved }: FormProps & { checks: 
 }
 
 /**
- * The portal reference and the review of one audit: the ticked checks, the buttons for the top of
+ * The review of one audit: the ticked checks, the buttons for the top of
  * the page, and the dialogs. Shared by the audit page of the office and the auditor's own page.
  */
 export function useReview(audit: AuditReview | null, showReview?: () => void) {
   const toast = useToast();
-  const [dialog, setDialog] = useState<"reference" | "send" | "approve" | "return" | null>(null);
+  const [dialog, setDialog] = useState<"send" | "approve" | "return" | null>(null);
   const [ticked, setTicked] = useState<number[]>([]);
   const close = () => setDialog(null);
   const saved: Saved = (message) => {
@@ -138,11 +111,6 @@ export function useReview(audit: AuditReview | null, showReview?: () => void) {
     decide,
     actions: audit ? (
       <>
-        {audit.can.editReference ? (
-          <Button kind={audit.portal.reference ? "" : "p"} onClick={() => setDialog("reference")}>
-            {audit.portal.reference ? "Edit portal reference" : "Add portal reference"}
-          </Button>
-        ) : null}
         {audit.can.send ? (
           <Button kind="p" onClick={() => setDialog("send")}>
             Send for review
@@ -151,9 +119,7 @@ export function useReview(audit: AuditReview | null, showReview?: () => void) {
         {decide}
       </>
     ) : null,
-    element: !audit ? null : dialog === "reference" ? (
-      <ReferenceForm audit={audit} onClose={close} onSaved={saved} />
-    ) : dialog === "send" ? (
+    element: !audit ? null : dialog === "send" ? (
       <SendForm audit={audit} onClose={close} onSaved={saved} />
     ) : dialog === "approve" ? (
       <ApproveForm audit={audit} checks={ticked} onClose={close} onSaved={saved} />

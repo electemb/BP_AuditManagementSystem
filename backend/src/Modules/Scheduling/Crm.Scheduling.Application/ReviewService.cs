@@ -13,13 +13,14 @@ using ReasonRequest = Crm.Scheduling.Contracts.ReasonRequest;
 namespace Crm.Scheduling.Application;
 
 /// <summary>
-/// The portal reference and the internal review of an audit (SRS FR-REV-01 to 03). The auditor or
+/// The internal review of an audit (SRS FR-REV-01 to 03). The auditor or
 /// Operations send it after fieldwork. Any Reviewer may decide, except one who carried out the audit.
 /// </summary>
 public sealed class ReviewService(
     IAuditRepository audits,
     IVisitRepository visits,
     IReviewRepository reviews,
+    IPortalRepository portals,
     ISchedulingUnitOfWork unitOfWork,
     SchedulingReader reader,
     VisitReader visitReader,
@@ -65,44 +66,6 @@ public sealed class ReviewService(
         return loaded.IsFailure ? loaded.Error! : await ToDetailAsync(loaded.Value, cancellationToken);
     }
 
-    public async Task<Result<AuditReviewDetail>> SaveReferenceAsync(Guid auditId, PortalReferenceRequest request, CancellationToken cancellationToken)
-    {
-        var loaded = await LoadAsync(auditId, cancellationToken);
-        if (loaded.IsFailure)
-        {
-            return loaded.Error!;
-        }
-
-        var found = loaded.Value.Audit;
-        if (!loaded.Value.Works)
-        {
-            return SchedulingErrors.NotAllowed;
-        }
-
-        if (!found.AwaitsSubmission)
-        {
-            return SchedulingErrors.NotAfterFieldwork;
-        }
-
-        if (await reviews.FindPortalAsync(auditId, cancellationToken) is { } record)
-        {
-            record.Update(request.Reference!, request.Link!, access.UserId, access.Now);
-        }
-        else
-        {
-            reviews.Add(new PortalRecord(auditId, request.Reference!, request.Link!, access.UserId, access.Now));
-        }
-
-        if (!await unitOfWork.TrySaveNewAsync(cancellationToken))
-        {
-            return SchedulingErrors.ChangedMeanwhile;
-        }
-
-        await audit.WriteAsync(
-            new AuditRecord("Update", EntityType, found.Number, found.Id, $"Portal reference saved: {request.Reference!.Trim()}."), cancellationToken);
-        return await ToDetailAsync(loaded.Value, cancellationToken);
-    }
-
     public async Task<Result<AuditReviewDetail>> SendAsync(Guid auditId, SendReviewRequest request, UploadFile? draft, CancellationToken cancellationToken)
     {
         var loaded = await LoadAsync(auditId, cancellationToken);
@@ -141,7 +104,7 @@ public sealed class ReviewService(
             return SchedulingErrors.ReviewNotNeeded;
         }
 
-        if (await reviews.FindPortalAsync(auditId, cancellationToken) is null)
+        if (await portals.FindAsync(auditId, cancellationToken) is null)
         {
             return SchedulingErrors.NoPortalReference;
         }
@@ -241,7 +204,7 @@ public sealed class ReviewService(
 
     /// <summary>An audit, and what ties the signed-in user to it.</summary>
     /// <param name="Mine">They are its auditor.</param>
-    /// <param name="Works">They keep its portal record and send it for review: its auditor, or Operations.</param>
+    /// <param name="Works">They send it for review: its auditor, or Operations.</param>
     private sealed record Reading(Audit Audit, bool Mine, bool Works, bool Reviews);
 
     private async Task<Result<Reading>> LoadAsync(Guid auditId, CancellationToken cancellationToken)
@@ -308,7 +271,7 @@ public sealed class ReviewService(
     {
         var found = reading.Audit;
         var names = await reader.NamesAsync([found], [], cancellationToken);
-        var portal = await reviews.FindPortalAsync(found.Id, cancellationToken);
+        var portal = await portals.FindAsync(found.Id, cancellationToken);
         var review = await reviews.FindAsync(found.Id, cancellationToken);
         var visit = await visits.FindForAuditAsync(found.Id, cancellationToken);
         var people = review is null
@@ -316,8 +279,7 @@ public sealed class ReviewService(
             : await users.GetNamesAsync([.. new[] { review.ReviewerId, review.SentBy }.Distinct()], cancellationToken);
 
         var needed = names.ReviewNeeded(found);
-        var edits = reading.Works && found.AwaitsSubmission;
-        var sends = edits && needed && portal is not null;
+        var sends = reading.Works && found.AwaitsSubmission && needed && portal is not null;
         var waits = reading.Reviews && found.Status == AuditStatus.UnderReview && review?.Status == ReviewStatus.InReview;
         var scheme = names.SchemeOf(found);
         return new AuditReviewDetail(
@@ -334,6 +296,6 @@ public sealed class ReviewService(
             visit is not null && visit.IsOutside(await visitReader.RadiusAsync(cancellationToken)) ? visit.DistanceMetres : null,
             visit is { Manual: true } ? visit.ManualReason : null,
             sends ? await ReviewersAsync(found, cancellationToken) : [],
-            new ReviewRights(edits, sends, waits && !reading.Mine, waits && reading.Mine));
+            new ReviewRights(sends, waits && !reading.Mine, waits && reading.Mine));
     }
 }

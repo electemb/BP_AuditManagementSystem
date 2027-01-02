@@ -36,22 +36,23 @@ public class ReviewsTests(CrmApiFactory factory)
         var url = $"{Reviews}/{auditId}";
 
         // Nothing can be added before fieldwork is done.
-        Assert.True((await (await auditor.GetAsync(url)).ReadAsync<AuditReviewDetail>()) is { Needed: true, Review: null, Can: { EditReference: false, Send: false } });
-        Assert.Equal("reviews.not_after_fieldwork", await (await auditor.PutAsJsonAsync($"{url}/portal-reference", Reference)).ReadProblemCodeAsync(HttpStatusCode.Conflict));
+        Assert.True((await (await auditor.GetAsync(url)).ReadAsync<AuditReviewDetail>()) is { Needed: true, Review: null, Can.Send: false });
+        Assert.Equal("reviews.not_after_fieldwork", await (await auditor.PutAsJsonAsync(Portal(auditId), Reference)).ReadProblemCodeAsync(HttpStatusCode.Conflict));
         await FinishFieldworkAsync(operations, auditId);
         Assert.Equal("FieldworkDone", Assert.Single((await (await auditor.GetAsync($"{Api}/my-work")).ReadAsync<MyWorkResponse>()).ToComplete).Status);
 
         // The portal reference comes first. It is a web address, and never holds a password.
         Assert.Equal("reviews.no_reference", await (await auditor.PostAsync($"{url}/send", Submission(reviewerId))).ReadProblemCodeAsync(HttpStatusCode.Conflict));
-        await EnrollmentsTests.AssertFieldAsync(await auditor.PutAsJsonAsync($"{url}/portal-reference", new PortalReferenceRequest(" ", "sedex")), "Reference", "Link");
+        await EnrollmentsTests.AssertFieldAsync(await auditor.PutAsJsonAsync(Portal(auditId), new PortalReferenceRequest(" ", "sedex")), "Reference", "Link");
         await EnrollmentsTests.AssertFieldAsync(
-            await auditor.PutAsJsonAsync($"{url}/portal-reference", Reference with { Link = "https://me:secret@www.sedex.com/a" }), "Link");
-        Assert.Equal(HttpStatusCode.Forbidden, (await reviewer.PutAsJsonAsync($"{url}/portal-reference", Reference)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await admin.PutAsJsonAsync($"{url}/portal-reference", Reference)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await other.PutAsJsonAsync($"{url}/portal-reference", Reference)).StatusCode);
-        var ready = await (await auditor.PutAsJsonAsync($"{url}/portal-reference", Reference)).ReadAsync<AuditReviewDetail>();
+            await auditor.PutAsJsonAsync(Portal(auditId), Reference with { Link = "https://me:secret@www.sedex.com/a" }), "Link");
+        Assert.Equal(HttpStatusCode.Forbidden, (await reviewer.PutAsJsonAsync(Portal(auditId), Reference)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.PutAsJsonAsync(Portal(auditId), Reference)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PutAsJsonAsync(Portal(auditId), Reference)).StatusCode);
+        (await auditor.PutAsJsonAsync(Portal(auditId), Reference)).EnsureSuccessStatusCode();
+        var ready = await (await auditor.GetAsync(url)).ReadAsync<AuditReviewDetail>();
         Assert.Equal((Reference.Reference, Reference.Link), (ready.Portal.Reference, ready.Portal.Link));
-        Assert.True(ready.Can is { EditReference: true, Send: true, Decide: false });
+        Assert.True(ready.Can is { Send: true, Decide: false });
         Assert.Contains(ready.Reviewers, r => r.Id == reviewerId);
 
         // It goes to a Reviewer, with or without the draft report.
@@ -60,7 +61,7 @@ public class ReviewsTests(CrmApiFactory factory)
         await EnrollmentsTests.AssertFieldAsync(await auditor.PostAsync($"{url}/send", Submission(reviewerId, "draft.exe")), "file");
         Assert.Equal("reviews.not_in_review", await (await reviewer.PostAsJsonAsync($"{url}/return", new ReasonRequest("Too early"))).ReadProblemCodeAsync(HttpStatusCode.Conflict));
         var sent = await (await auditor.PostAsync($"{url}/send", Submission(reviewerId, "draft.pdf"))).ReadAsync<AuditReviewDetail>();
-        Assert.True(sent is { Review: { Status: "InReview", TimesReturned: 0, DraftFileName: "draft.pdf", Note: "Please check the wage records" }, Can: { EditReference: false, Send: false } });
+        Assert.True(sent is { Review: { Status: "InReview", TimesReturned: 0, DraftFileName: "draft.pdf", Note: "Please check the wage records" }, Can.Send: false });
         Assert.Equal("The phone was dead", sent.ManualReason);
         Assert.Equal("reviews.not_after_fieldwork", await (await auditor.PostAsync($"{url}/send", Submission(reviewerId))).ReadProblemCodeAsync(HttpStatusCode.Conflict));
 
@@ -85,13 +86,13 @@ public class ReviewsTests(CrmApiFactory factory)
         Assert.Equal("Returned", Assert.Single((await (await auditor.GetAsync($"{Api}/my-work")).ReadAsync<MyWorkResponse>()).ToComplete).Status);
 
         // Operations can send it again for the auditor. The old draft does not come along.
-        (await operations.PutAsJsonAsync($"{url}/portal-reference", Reference with { Reference = "ZAA600219" })).EnsureSuccessStatusCode();
+        (await operations.PutAsJsonAsync(Portal(auditId), Reference with { Reference = "ZAA600219" })).EnsureSuccessStatusCode();
         var again = await (await operations.PostAsync($"{url}/send", Submission(reviewerId))).ReadAsync<AuditReviewDetail>();
         Assert.True(again.Review is { Status: "InReview", TimesReturned: 1, DraftFileName: null, Comments: null, DecidedAt: null });
         Assert.Equal(HttpStatusCode.NotFound, (await reviewer.GetAsync($"{url}/draft")).StatusCode);
 
         var approved = await (await reviewer.PostAsJsonAsync($"{url}/approve", new ApproveReviewRequest(AllChecks, "Consistent with the evidence"))).ReadAsync<AuditReviewDetail>();
-        Assert.True(approved is { Review: { Status: "Approved", TimesReturned: 1 }, Can: { Decide: false, Send: false, EditReference: false } });
+        Assert.True(approved is { Review: { Status: "Approved", TimesReturned: 1 }, Can: { Decide: false, Send: false } });
         Assert.Equal("reviews.not_in_review", await (await reviewer.PostAsJsonAsync($"{url}/return", new ReasonRequest("Changed my mind"))).ReadProblemCodeAsync(HttpStatusCode.Conflict));
 
         // The audit tells the whole story. Sales sees the steps, without what the Reviewer wrote.
@@ -124,7 +125,8 @@ public class ReviewsTests(CrmApiFactory factory)
         }
 
         var both = await factory.SignedInAsAsync(email);
-        var ready = await (await both.PutAsJsonAsync($"{url}/portal-reference", Reference)).ReadAsync<AuditReviewDetail>();
+        (await both.PutAsJsonAsync(Portal(auditId), Reference)).EnsureSuccessStatusCode();
+        var ready = await (await both.GetAsync(url)).ReadAsync<AuditReviewDetail>();
         Assert.DoesNotContain(ready.Reviewers, r => r.Id == userId);
         Assert.Contains(ready.Reviewers, r => r.Id == someoneElse);
         await EnrollmentsTests.AssertFieldAsync(await both.PostAsync($"{url}/send", Submission(userId)), "reviewerId");
@@ -144,7 +146,7 @@ public class ReviewsTests(CrmApiFactory factory)
         var (auditId, auditor, _) = await VisitsTests.BookedAsync(factory, "UTR-REVIEW-3", new SetDatesRequest("Announced", null, null, Today, true));
         var url = $"{Reviews}/{auditId}";
         await FinishFieldworkAsync(operations, auditId);
-        (await auditor.PutAsJsonAsync($"{url}/portal-reference", Reference)).EnsureSuccessStatusCode();
+        (await auditor.PutAsJsonAsync(Portal(auditId), Reference)).EnsureSuccessStatusCode();
         (await auditor.PostAsync($"{url}/send", Submission(first))).EnsureSuccessStatusCode();
 
         // Both have the audit open, waiting for a decision.
@@ -160,13 +162,15 @@ public class ReviewsTests(CrmApiFactory factory)
         Assert.True((await (await operations.GetAsync(url)).ReadAsync<AuditReviewDetail>()).Review is { Status: "Approved", TimesReturned: 0 });
     }
 
-    private static async Task FinishFieldworkAsync(HttpClient operations, Guid auditId)
+    private static string Portal(Guid auditId) => $"{Api}/portal/{auditId}/reference";
+
+    internal static async Task FinishFieldworkAsync(HttpClient operations, Guid auditId)
     {
         (await operations.PostAsJsonAsync($"{Api}/visits/{auditId}/confirm", new ManualVisitRequest(Today, "00:00", "The phone was dead"))).EnsureSuccessStatusCode();
         (await operations.PostAsJsonAsync($"{Api}/visits/{auditId}/fieldwork-done", new ReasonRequest("Left at six"))).EnsureSuccessStatusCode();
     }
 
-    private static MultipartFormDataContent Submission(Guid? reviewerId, string? fileName = null)
+    internal static MultipartFormDataContent Submission(Guid? reviewerId, string? fileName = null)
     {
         var form = new MultipartFormDataContent { { new StringContent("Please check the wage records"), "note" } };
         if (reviewerId is { } id)

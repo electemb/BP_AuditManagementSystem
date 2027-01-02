@@ -177,6 +177,36 @@ public sealed class PortalReferenceRequestValidator : AbstractValidator<PortalRe
     }
 }
 
+public sealed class PortalStageRequestValidator : AbstractValidator<PortalStageRequest>
+{
+    public PortalStageRequestValidator()
+    {
+        RuleFor(x => x.Stage).NotNull().WithMessage("Choose the stage.");
+        RuleFor(x => x.ReachedOn).NotNull().WithMessage("Choose the date.");
+    }
+}
+
+public sealed class PortalSubmissionRequestValidator : AbstractValidator<PortalSubmissionRequest>
+{
+    /// <summary>Leaves room for the reference and the date in front of the note.</summary>
+    public const int NoteMaxLength = 300;
+
+    public PortalSubmissionRequestValidator()
+    {
+        RuleFor(x => x.SubmittedOn).NotNull().WithMessage("Choose the date.");
+        RuleFor(x => x.Note).MaximumLength(NoteMaxLength);
+    }
+}
+
+public sealed class ReleaseReportRequestValidator : AbstractValidator<ReleaseReportRequest>
+{
+    public ReleaseReportRequestValidator()
+    {
+        RuleFor(x => x.Method).Must(Rules.IsName<ReleaseMethod>).WithMessage("Choose how the client gets the report.");
+        RuleFor(x => x.PublishedOn).NotNull().WithMessage("Choose the date.");
+    }
+}
+
 public sealed class SendReviewRequestValidator : AbstractValidator<SendReviewRequest>
 {
     public SendReviewRequestValidator()

@@ -1,7 +1,7 @@
 import type { AuditDateView, AuditEventKind, AuditStatus } from "@/lib/scheduling-types";
 import { dateValues, type DateSubject, type DateValues } from "../allocation/allocation-model";
 
-/** Every stage an audit goes through, in order. Later modules bring the ones after the review. */
+/** Every stage an audit goes through, in order. The findings tracker brings the ones after the release. */
 export const STAGES = [
   "Awaiting payment",
   "Ready to schedule",
@@ -25,11 +25,14 @@ export const EVENT_LABELS: Record<AuditEventKind, [label: string, icon: string]>
   UnderReview: ["Under review", "clipboard-check"],
   Returned: ["Returned", "rotate-ccw"],
   ReviewApproved: ["Review approved", "circle-check"],
+  SubmittedOnPortal: ["Submitted on portal", "monitor-check"],
+  ReportReleased: ["Report released", "file-check"],
   Cancelled: ["Cancelled", "ban"],
 };
 
 export const BEFORE_VISIT: AuditStatus[] = ["ReadyToSchedule", "Scheduled"];
 export const ON_SITE: AuditStatus[] = ["InProgress", "FieldworkDone", "UnderReview", "Returned"];
+export const ON_PORTAL: AuditStatus[] = ["SubmittedOnPortal", "ReportReleased"];
 
 /** The date for sorting, search and export. A sealed day stays sealed in all three. */
 export function dateValue(date: AuditDateView): string {

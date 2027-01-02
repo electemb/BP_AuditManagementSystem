@@ -196,6 +196,45 @@ public sealed class VisitTests
     }
 
     [Theory]
+    [InlineData(4, 2, 3)]
+    [InlineData(3, 1, 2)]
+    [InlineData(1, 0, 0)]
+    [InlineData(0, 0, 0)]
+    public void A_submission_and_a_release_fit_schemes_with_any_number_of_stages(int count, int afterSubmission, int afterRelease)
+    {
+        var stages = Enumerable.Range(1, count).Select(i => $"Stage {i}").ToList();
+        var day = new DateOnly(2027, 3, 1);
+        var record = new PortalRecord(Guid.NewGuid(), " ZAA1 ", "https://www.sedex.com", stages, day, User, Now);
+        Assert.False(record.Release(ReleaseMethod.PortalNotice, day, null, stages, day, User, Now));
+        Assert.True(record.Submit(day, stages, day, User, Now));
+        Assert.Equal(afterSubmission, record.Stage);
+        Assert.False(record.Submit(day, stages, day, User, Now));
+        Assert.False(record.Release(ReleaseMethod.SecureLink, day, null, stages, day, User, Now));
+        Assert.True(record.Release(ReleaseMethod.PortalNotice, day, null, stages, day, User, Now));
+        Assert.Equal((afterRelease, count), (record.Stage, record.Steps.Count));
+        Assert.False(record.IssueReportLink("hash", User, Now));
+    }
+
+    [Fact]
+    public void An_audit_is_submitted_after_an_approved_review_or_without_one_when_none_is_needed()
+    {
+        var audit = Booked();
+        audit.Arrive(Now);
+        Assert.False(audit.CanSubmitOnPortal(reviewNeeded: false, reviewApproved: false));
+        audit.FinishFieldwork(Now);
+        Assert.False(audit.CanSubmitOnPortal(reviewNeeded: true, reviewApproved: false));
+        Assert.True(audit.CanSubmitOnPortal(reviewNeeded: false, reviewApproved: false));
+        audit.SendForReview("Suresh", Now);
+        Assert.False(audit.CanSubmitOnPortal(reviewNeeded: false, reviewApproved: false));
+        Assert.True(audit.CanSubmitOnPortal(reviewNeeded: true, reviewApproved: true));
+        Assert.False(audit.ReleaseReport("By portal notice", Now));
+        audit.SubmitOnPortal("ZAA1", Now);
+        Assert.False(audit.CanSubmitOnPortal(reviewNeeded: true, reviewApproved: true));
+        Assert.True(audit.ReleaseReport("By portal notice", Now));
+        Assert.True(audit is { IsReleased: true, DateIsOpen: true, CanCancel: false });
+    }
+
+    [Theory]
     [InlineData("https://www.sedex.com/audits/1", true)]
     [InlineData("www.sedex.com", false)]
     [InlineData("javascript:alert(1)", false)]

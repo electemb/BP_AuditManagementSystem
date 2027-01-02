@@ -30,6 +30,19 @@ public sealed record SchedulingRights(bool Read, bool SetDates, bool SeeSemiAnno
     public AllocationRights ToContract() => new(SetDates, SetDates && SeeSemiAnnounced && SeeUnannounced, Allocate, UpdateOffers);
 }
 
+/// <summary>Whose portal records an office user may see: none, only those of released reports, or all.</summary>
+public enum PortalView
+{
+    None,
+    AfterRelease,
+    Always,
+}
+
+public static class PortalViewExtensions
+{
+    public static bool Sees(this PortalView view, Audit audit) => view == PortalView.Always || (view == PortalView.AfterRelease && audit.IsReleased);
+}
+
 /// <summary>What the signed-in user may do with scheduling and offers, and the business date.</summary>
 public sealed class SchedulingAccess(ICurrentUser currentUser, IPermissionService permissions, TimeProvider clock)
 {
@@ -51,6 +64,15 @@ public sealed class SchedulingAccess(ICurrentUser currentUser, IPermissionServic
     /// </summary>
     public async ValueTask<bool> MayAsync(string permission, CancellationToken cancellationToken) =>
         await permissions.GetScopeAsync(currentUser.Roles, permission, cancellationToken) == PermissionScope.All;
+
+    /// <summary>
+    /// Sales may see where an audit stands on the portal only after the report is released (SRS section 2.3).
+    /// Those who work on it before that also read the internal review.
+    /// </summary>
+    public async ValueTask<PortalView> PortalViewAsync(CancellationToken cancellationToken) =>
+        !await MayAsync(Permissions.Portal.Read, cancellationToken) ? PortalView.None
+        : await MayAsync(Permissions.Review.Read, cancellationToken) || await MayAsync(Permissions.Portal.Update, cancellationToken) ? PortalView.Always
+        : PortalView.AfterRelease;
 
     public async ValueTask<SchedulingRights> RightsAsync(CancellationToken cancellationToken) => new(
         await MayAsync(Permissions.Offers.Read, cancellationToken),

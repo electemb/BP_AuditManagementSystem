@@ -4,9 +4,10 @@ import { useState } from "react";
 import { useToast } from "@/components/overlay";
 import { Button, DescriptionList, Icon, Note, PageHead, Panel, Pill } from "@/components/ui";
 import { formatDate, plural, relativeDay } from "@/lib/format";
-import type { AuditReview, AuditVisit, ExpenseAuditOption } from "@/lib/scheduling-types";
+import type { AuditPortal, AuditReview, AuditVisit, ExpenseAuditOption } from "@/lib/scheduling-types";
 import { COMMUNICATION_LABELS } from "../../allocation/allocation-model";
-import { PortalLink, ReviewPanels, useReview } from "../../reviews/review-parts";
+import { PortalLink, PortalPanels, usePortal } from "../../portal/portal-parts";
+import { ReviewPanels, useReview } from "../../reviews/review-parts";
 import { AUDIT_STATUS_LABELS, metres, timeOf } from "../visit-model";
 import { VisitPanels } from "../visit-panels";
 import { CheckDialog, ExpenseForm, useOfficeDialogs } from "../visit-parts";
@@ -23,9 +24,10 @@ function dateText(audit: AuditVisit): React.ReactNode {
 }
 
 /** One audit with its visit: where and when the auditor arrived and left, and what they claimed. */
-export function AuditVisitScreen({ audit, review, claimAudits }: { audit: AuditVisit; review: AuditReview | null; claimAudits: ExpenseAuditOption[] }) {
+export function AuditVisitScreen({ audit, portal, review, claimAudits }: { audit: AuditVisit; portal: AuditPortal | null; review: AuditReview | null; claimAudits: ExpenseAuditOption[] }) {
   const toast = useToast();
   const office = useOfficeDialogs();
+  const tracking = usePortal(portal);
   const reviewing = useReview(review);
   const [own, setOwn] = useState<OwnDialog | null>(null);
   const { visit, can } = audit;
@@ -109,6 +111,7 @@ export function AuditVisitScreen({ audit, review, claimAudits }: { audit: AuditV
                 Add expense
               </Button>
             ) : null}
+            {tracking.actions}
             {reviewing.actions}
           </>
         }
@@ -132,16 +135,18 @@ export function AuditVisitScreen({ audit, review, claimAudits }: { audit: AuditV
               ["Man-days", audit.manDays],
               ["Auditor", audit.auditorName ?? "Not chosen"],
               ["Venue", audit.address ?? "Not on file"],
-              ...(review?.portal.reference ? ([["Portal reference", <PortalLink key="p" portal={review.portal} />]] as [string, React.ReactNode][]) : []),
+              ...(portal?.reference ? ([["Portal reference", <PortalLink key="p" portal={portal} />]] as [string, React.ReactNode][]) : []),
             ]}
           />
         </Panel>
 
+        {portal?.reference ? <PortalPanels audit={portal} model={tracking} /> : null}
         {review?.review ? <ReviewPanels audit={review} model={reviewing} /> : null}
         <VisitPanels audit={audit} office={office} />
       </div>
 
       {office.element}
+      {tracking.element}
       {reviewing.element}
       {own === "in" || own === "out" ? <CheckDialog site={audit} out={own === "out"} radius={audit.radiusMetres} onClose={close} onSaved={saved} /> : null}
       {own === "expense" ? <ExpenseForm audits={claimAudits} auditId={audit.auditId} today={audit.today} onClose={close} onSaved={saved} /> : null}

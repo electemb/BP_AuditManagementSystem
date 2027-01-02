@@ -74,6 +74,8 @@ public sealed class SchedulingDbContext(DbContextOptions<SchedulingDbContext> op
             audit.Ignore(a => a.DateIsOpen);
             audit.Ignore(a => a.CanCancel);
             audit.Ignore(a => a.AwaitsSubmission);
+            audit.Ignore(a => a.IsAfterFieldwork);
+            audit.Ignore(a => a.IsReleased);
             audit.HasIndex(a => a.Number).IsUnique();
             audit.HasIndex(a => a.ProformaId).IsUnique();
             audit.HasIndex(a => a.Status);
@@ -170,7 +172,21 @@ public sealed class SchedulingDbContext(DbContextOptions<SchedulingDbContext> op
             record.Property(r => r.AuditId).ValueGeneratedNever();
             record.Property(r => r.Reference).HasMaxLength(PortalRecord.ReferenceMaxLength);
             record.Property(r => r.Link).HasMaxLength(PortalRecord.LinkMaxLength);
+            record.Property(r => r.ReleasedThrough).HasConversion<string>().HasMaxLength(20);
+            record.Property(r => r.ReportFileName).HasMaxLength(PortalRecord.FileNameMaxLength);
+            record.Property(r => r.ReportLinkHash).HasMaxLength(PortalRecord.TokenHashLength);
+            record.Property(r => r.Version).IsConcurrencyToken();
+            record.HasIndex(r => r.ReportLinkHash).IsUnique();
+            record.HasMany(r => r.Steps).WithOne().HasForeignKey(s => s.AuditId).OnDelete(DeleteBehavior.Cascade);
             record.HasOne<Audit>().WithOne().HasForeignKey<PortalRecord>(r => r.AuditId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PortalStep>(step =>
+        {
+            step.ToTable("portal_stage_history");
+            step.HasKey(s => new { s.AuditId, s.Stage });
+            step.Property(s => s.Stage).ValueGeneratedNever();
+            step.Property(s => s.Name).HasMaxLength(PortalStep.NameMaxLength);
         });
 
         modelBuilder.Entity<AuditReview>(review =>

@@ -23,6 +23,7 @@ public sealed class PortalsDbContext(DbContextOptions<PortalsDbContext> options)
             scheme.Property(s => s.PortalName).HasMaxLength(Scheme.NameMaxLength);
             scheme.Property(s => s.PortalUrl).HasMaxLength(300);
             scheme.Property(s => s.FacilityIdLabel).HasMaxLength(Scheme.NameMaxLength);
+            scheme.Property(s => s.LateAfterDays).HasDefaultValue(7);
             scheme.Property(s => s.Status).HasConversion<string>().HasMaxLength(10);
         });
     }

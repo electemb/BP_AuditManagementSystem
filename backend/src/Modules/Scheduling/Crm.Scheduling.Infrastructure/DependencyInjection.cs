@@ -25,6 +25,7 @@ public static class DependencyInjection
         services.AddScoped<IVisitRepository, VisitRepository>();
         services.AddScoped<IExpenseRepository, ExpenseRepository>();
         services.AddScoped<IReviewRepository, ReviewRepository>();
+        services.AddScoped<IPortalRepository, PortalRepository>();
         services.AddScoped<IAllocationSettingsRepository, AllocationSettingsRepository>();
         return services;
     }
