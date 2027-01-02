@@ -6,9 +6,10 @@ import { AuditDate } from "@/components/audit-date";
 import { Masked, Tabs, Timeline } from "@/components/data";
 import { Avatar, Button, DescriptionList, Empty, Icon, LinkButton, Note, PageHead, Panel, Pill } from "@/components/ui";
 import { formatDate, formatDateTime, money, plural } from "@/lib/format";
-import type { AuditDetail, AuditPortal, AuditReview, AuditStatus, AuditVisit, LinkedRecord } from "@/lib/scheduling-types";
+import type { AuditDetail, AuditFindings, AuditPortal, AuditReview, AuditStatus, AuditVisit, LinkedRecord } from "@/lib/scheduling-types";
 import { COMMUNICATION_LABELS, rangeText } from "../../allocation/allocation-model";
 import { revealContact } from "../../companies/actions";
+import { useFindings } from "../../findings/finding-parts";
 import { PortalLink, PortalPanels, usePortal } from "../../portal/portal-parts";
 import { PROFORMA_LABELS } from "../../proformas/billing-model";
 import { DECISION_LABELS } from "../../research/research-model";
@@ -19,20 +20,25 @@ import { useOfficeDialogs } from "../../visits/visit-parts";
 import { useAuditDialogs } from "../audit-dialogs";
 import { EVENT_LABELS, STAGES } from "../audit-model";
 
-export type AuditTab = "overview" | "schedule" | "visit" | "portal" | "review" | "history";
+export type AuditTab = "overview" | "schedule" | "visit" | "portal" | "findings" | "review" | "history";
 
 type Items = [label: string, value: React.ReactNode][];
 
-/** How far the audit has come, from payment to closure. */
-function LifeRail({ status, reviewNeeded }: { status: AuditStatus; reviewNeeded: boolean }) {
+/**
+ * How far the audit has come, from payment to closure. A stage that this audit does without is drawn apart.
+ * @param clean The report is released and no finding is recorded.
+ */
+function LifeRail({ status, reviewNeeded, clean }: { status: AuditStatus; reviewNeeded: boolean; clean: boolean }) {
   // A returned audit is back with the auditor, as it was after fieldwork.
   const at = STAGES.indexOf(AUDIT_STATUS_LABELS[status === "Returned" ? "FieldworkDone" : status]);
+  const passed = (index: number) => index < at || status === "Closed";
+  const skipped = (stage: string) => (stage === "Under review" && !reviewNeeded) || (stage === "Findings open" && clean);
   return (
     <section className="pn">
       <ol className="life">
         {STAGES.map((stage, index) => (
-          <li key={stage} className={`${stage === "Under review" && !reviewNeeded ? "skip " : ""}${index < at ? "done" : index === at ? "now" : ""}`} aria-current={index === at ? "step" : undefined}>
-            <i>{index < at ? <Icon name="check" /> : null}</i>
+          <li key={stage} className={`${skipped(stage) ? "skip " : ""}${passed(index) ? "done" : index === at ? "now" : ""}`} aria-current={index === at ? "step" : undefined}>
+            <i>{passed(index) ? <Icon name="check" /> : null}</i>
             {stage}
           </li>
         ))}
@@ -48,6 +54,7 @@ export function AuditScreen({
   audit,
   visit,
   portal,
+  findings,
   review,
   firstTab,
   canReveal,
@@ -56,6 +63,8 @@ export function AuditScreen({
   visit: AuditVisit | null;
   /** Null for a reader who may not see the portal record, or not yet. */
   portal: AuditPortal | null;
+  /** Null until the report is released, and for a reader who may not see the portal record. */
+  findings: AuditFindings | null;
   /** Null for a reader without access to the internal review. */
   review: AuditReview | null;
   firstTab: AuditTab;
@@ -64,15 +73,17 @@ export function AuditScreen({
   const dialogs = useAuditDialogs();
   const office = useOfficeDialogs();
   const reviewed = review?.needed ?? false;
-  const [tab, setTab] = useState<AuditTab>((firstTab === "visit" && !visit) || (firstTab === "portal" && !portal) || (firstTab === "review" && !reviewed) ? "overview" : firstTab);
+  const [tab, setTab] = useState<AuditTab>((firstTab === "visit" && !visit) || (firstTab === "portal" && !portal) || (firstTab === "findings" && !findings) || (firstTab === "review" && !reviewed) ? "overview" : firstTab);
   const tracking = usePortal(portal);
+  const following = useFindings(findings);
   const reviewing = useReview(review, () => setTab("review"));
   const { can } = audit;
-  const tabs: [AuditTab, string][] = [
+  const tabs: [AuditTab, string, number?][] = [
     ["overview", "Overview"],
     ["schedule", "Schedule and offers"],
     ...(visit ? ([["visit", "Visit"]] as [AuditTab, string][]) : []),
     ...(portal ? ([["portal", "Portal"]] as [AuditTab, string][]) : []),
+    ...(findings ? ([["findings", "Findings", findings.items.length]] as [AuditTab, string, number][]) : []),
     ...(reviewed ? ([["review", "Internal review"]] as [AuditTab, string][]) : []),
     ["history", "History"],
   ];
@@ -113,12 +124,13 @@ export function AuditScreen({
               </Button>
             ) : null}
             {tracking.actions}
+            {following.actions}
             {reviewing.actions}
           </>
         }
       />
       <div className="stack">
-        {audit.status === "Cancelled" ? <Note kind="warn">This audit was cancelled. The reason is on the History tab.</Note> : <LifeRail status={audit.status} reviewNeeded={audit.reviewNeeded} />}
+        {audit.status === "Cancelled" ? <Note kind="warn">This audit was cancelled. The reason is on the History tab.</Note> : <LifeRail status={audit.status} reviewNeeded={audit.reviewNeeded} clean={findings?.items.length === 0} />}
         <div>
           <Tabs value={tab} tabs={tabs} onChange={setTab} />
           {tab === "overview" ? <Overview audit={audit} portal={portal} review={review} canReveal={canReveal} /> : null}
@@ -129,6 +141,7 @@ export function AuditScreen({
             </div>
           ) : null}
           {tab === "portal" && portal ? <PortalPanels audit={portal} model={tracking} /> : null}
+          {tab === "findings" ? following.panel : null}
           {tab === "review" && review ? <ReviewPanels audit={review} model={reviewing} /> : null}
           {tab === "history" ? <History audit={audit} /> : null}
         </div>
@@ -136,6 +149,7 @@ export function AuditScreen({
       {dialogs.element}
       {office.element}
       {tracking.element}
+      {following.element}
       {reviewing.element}
     </>
   );

@@ -116,6 +116,12 @@ public sealed class QuotationService(
             return ClientsErrors.QuotationEnrollmentNotApproved;
         }
 
+        if ((await enrollments.ListConsentsAsync(enrollment.CompanyId, cancellationToken))
+            .Any(c => c.EnrollmentId == enrollment.Id && c.Purpose == Domain.Enrollments.ConsentPurpose.AuditServices && c.WithdrawnAt is not null))
+        {
+            return ClientsErrors.NoConsentForAudit;
+        }
+
         if ((await quotations.LiveByEnrollmentAsync([enrollment.Id], cancellationToken)).GetValueOrDefault(enrollment.Id) is { } existing)
         {
             return ClientsErrors.QuotationExists(existing.Number);

@@ -63,6 +63,9 @@ internal sealed class SchedulingFeed(
         });
     }
 
+    public async Task<IReadOnlyDictionary<Guid, EngagementFee>> GetFeesAsync(IReadOnlyCollection<Guid> quotationIds, CancellationToken cancellationToken) =>
+        (await quotations.FindManyAsync(quotationIds, cancellationToken)).ToDictionary(q => q.Id, q => new EngagementFee(q.Net, q.Currency));
+
     public async Task<AuditBackground?> GetBackgroundAsync(Guid proformaId, Guid facilityId, CancellationToken cancellationToken)
     {
         if (await billing.FindAsync(proformaId, cancellationToken) is not { } proforma

@@ -1,5 +1,8 @@
 namespace Crm.Clients.Contracts;
 
+/// <summary>A KYC document that has expired or soon will.</summary>
+public sealed record ExpiringKycLine(Guid Id, Guid CompanyId, string CompanyName, string Type, DateOnly ExpiresOn);
+
 /// <param name="Relationship">Factory or Brand.</param>
 /// <param name="Status">Active or Inactive.</param>
 /// <param name="DataRegion">India or EuropeanUnion.</param>

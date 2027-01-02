@@ -19,6 +19,7 @@ public static class ClientsEndpoints
         ResearchEndpoints.Map(api);
         CommercialEndpoints.Map(api);
         BillingEndpoints.Map(api);
+        PrivacyEndpoints.Map(api);
 
         // Either module's readers fill in forms, so either permission opens the choices.
         api.MapGet("/clients/options", async (ClientOptionsService options, CancellationToken ct) =>

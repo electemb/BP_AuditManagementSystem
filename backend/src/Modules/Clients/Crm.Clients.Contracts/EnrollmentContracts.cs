@@ -58,7 +58,7 @@ public sealed record EnrollmentListItem(
 
 /// <param name="Purpose">AuditServices, ShareReportWithBrand or Marketing.</param>
 public sealed record ConsentResponse(
-    Guid Id, string Purpose, string SubjectName, string Channel, string NoticeVersion, DateTimeOffset GrantedAt);
+    Guid Id, string Purpose, string SubjectName, string Channel, string NoticeVersion, DateTimeOffset GrantedAt, DateTimeOffset? WithdrawnAt);
 
 public sealed record EnrollmentResponse(
     EnrollmentListItem Summary,

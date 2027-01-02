@@ -120,7 +120,7 @@ public class ClientsTests(CrmApiFactory factory)
 
         var options = await (await admin.GetAsync($"{Api}/clients/options")).ReadAsync<ClientOptionsResponse>();
         Assert.Contains(options.Owners, o => o.Id == adminId);
-        Assert.Equal(["SMETA", "HIGG", "SLCP"], options.Schemes.Select(s => s.Code));
+        Assert.Equal(["SMETA", "HIGG", "SLCP"], options.Schemes.Take(3).Select(s => s.Code)); // Another test adds schemes after these.
     }
 
     [Fact]
@@ -281,7 +281,7 @@ public class ClientsTests(CrmApiFactory factory)
         Assert.Equal(HttpStatusCode.MethodNotAllowed, (await sales.DeleteAsync($"{contacts}/{contact.Id}")).StatusCode);
     }
 
-    private static LeadRequest NewLead(Guid? ownerId) => new(
+    internal static LeadRequest NewLead(Guid? ownerId) => new(
         "Northloom Knits", "SMETA", "Referral", "India", "Tiruppur", 320, 185000m, "Priya Raman", "Facility head",
         "+91 98765 43210", "priya@northloom.example", true, ownerId, "New", null, Today.AddDays(2), null);
 

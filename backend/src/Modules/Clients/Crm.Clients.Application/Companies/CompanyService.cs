@@ -22,6 +22,8 @@ public sealed class CompanyService(
 {
     internal const string EntityType = "Company";
 
+    private const int ExpiringKycDays = 90;
+
     public async Task<IReadOnlyList<CompanyListItem>> ListAsync(CancellationToken cancellationToken)
     {
         var items = await companies.ListAsync(cancellationToken);
@@ -35,6 +37,19 @@ public sealed class CompanyService(
                 c.Website, c.EuTransferAllowed, counts.GetValueOrDefault(c.Id), c.Risk.ToString(), c.Status.ToString(), c.OwnerId,
                 c.OwnerId is { } owner ? names.GetValueOrDefault(owner) : null, c.DataRegion.ToString(), c.ClientSince,
                 c.KycDocuments.Any(d => d.IsExpiringOn(today)))),
+        ];
+    }
+
+    /// <summary>KYC documents of active clients that have expired, or will within ninety days, first to expire first.</summary>
+    public async Task<IReadOnlyList<ExpiringKycLine>> ListExpiringKycAsync(CancellationToken cancellationToken)
+    {
+        var until = access.Today.AddDays(ExpiringKycDays);
+        return
+        [
+            .. (await companies.ListAsync(cancellationToken))
+                .Where(c => c.Status == CompanyStatus.Active)
+                .SelectMany(c => c.KycDocuments.Where(d => d.ExpiresOn <= until).Select(d => new ExpiringKycLine(d.Id, c.Id, c.TradeName, d.Type, d.ExpiresOn!.Value)))
+                .OrderBy(d => d.ExpiresOn),
         ];
     }
 
@@ -154,7 +169,7 @@ public sealed class CompanyService(
         contact.Id, contact.FullName, contact.Role, PersonalData.MaskPhone(contact.Phone), PersonalData.MaskEmail(contact.Email));
 
     internal static ConsentResponse ToResponse(Domain.Enrollments.ConsentRecord consent) => new(
-        consent.Id, consent.Purpose.ToString(), consent.SubjectName, consent.Channel, consent.NoticeVersion, consent.GrantedAt);
+        consent.Id, consent.Purpose.ToString(), consent.SubjectName, consent.Channel, consent.NoticeVersion, consent.GrantedAt, consent.WithdrawnAt);
 
     private async Task<Error?> FindTaxIdOwnerAsync(CompanyRequest request, Guid? ownId, CancellationToken cancellationToken)
     {

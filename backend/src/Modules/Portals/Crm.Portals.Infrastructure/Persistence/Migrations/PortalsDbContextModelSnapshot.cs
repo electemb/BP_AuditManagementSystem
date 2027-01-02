@@ -66,6 +66,12 @@ namespace Crm.Portals.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(300)")
                         .HasColumnName("portal_url");
 
+                    b.Property<string>("Qualification")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("qualification");
+
                     b.Property<bool>("ReviewRequired")
                         .HasColumnType("boolean")
                         .HasColumnName("review_required");
@@ -97,6 +103,36 @@ namespace Crm.Portals.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_schemes_code");
 
                     b.ToTable("schemes", "portals");
+                });
+
+            modelBuilder.Entity("Crm.Portals.Domain.Scheme", b =>
+                {
+                    b.OwnsMany("Crm.Portals.Domain.SchemeSeverity", "Severities", b1 =>
+                        {
+                            b1.Property<Guid>("SchemeId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAdd();
+
+                            b1.Property<int>("Days");
+
+                            b1.Property<string>("Name")
+                                .IsRequired();
+
+                            b1.HasKey("SchemeId", "__synthesizedOrdinal");
+
+                            b1.ToTable("schemes", "portals");
+
+                            b1
+                                .ToJson("severities")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("SchemeId")
+                                .HasConstraintName("fk_schemes_schemes_scheme_id");
+                        });
+
+                    b.Navigation("Severities");
                 });
 #pragma warning restore 612, 618
         }

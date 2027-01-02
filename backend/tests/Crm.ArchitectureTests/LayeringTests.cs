@@ -1,4 +1,8 @@
 using System.Reflection;
+using Crm.Administration.Application;
+using Crm.Administration.Contracts;
+using Crm.Administration.Domain;
+using Crm.Administration.Endpoints;
 using Crm.Auditors.Application;
 using Crm.Auditors.Contracts;
 using Crm.Auditors.Domain;
@@ -11,8 +15,10 @@ using Crm.Identity.Application;
 using Crm.Identity.Contracts;
 using Crm.Identity.Domain.Users;
 using Crm.Identity.Endpoints;
+using Crm.Portals.Application;
 using Crm.Portals.Contracts;
 using Crm.Portals.Domain;
+using Crm.Portals.Endpoints;
 using Crm.SharedKernel.Results;
 using NetArchTest.Rules;
 
@@ -24,7 +30,7 @@ namespace Crm.ArchitectureTests;
 /// </summary>
 public class LayeringTests
 {
-    private static readonly string[] ModuleNames = ["Identity", "Clients", "Portals", "Auditors", "Scheduling"];
+    private static readonly string[] ModuleNames = ["Identity", "Clients", "Portals", "Auditors", "Scheduling", "Administration"];
 
     public static TheoryData<string> Modules => [.. ModuleNames];
 
@@ -63,7 +69,7 @@ public class LayeringTests
         AssertNoDependency(typeof(Result).Assembly,
             [.. ModuleNames.Select(m => $"Crm.{m}"), "Crm.Web", "Crm.Infrastructure", "Microsoft.AspNetCore"]);
 
-    private static (Assembly? Domain, Assembly? Application, Assembly? Contracts, Assembly? Endpoints) Assemblies(string module) =>
+    private static (Assembly Domain, Assembly Application, Assembly Contracts, Assembly Endpoints) Assemblies(string module) =>
         module switch
         {
             "Identity" => (typeof(User).Assembly, typeof(IdentityModuleOptions).Assembly, typeof(Permissions).Assembly, typeof(IdentityEndpoints).Assembly),
@@ -72,8 +78,8 @@ public class LayeringTests
             "Auditors" => (typeof(Auditor).Assembly, typeof(AuditorAccess).Assembly, typeof(AuditorRequest).Assembly, typeof(AuditorsEndpoints).Assembly),
             "Scheduling" => (typeof(Crm.Scheduling.Domain.Audit).Assembly, typeof(Crm.Scheduling.Application.SchedulingAccess).Assembly, typeof(Crm.Scheduling.Contracts.OfferLine).Assembly, typeof(Crm.Scheduling.Endpoints.SchedulingEndpoints).Assembly),
 
-            // The scheme catalogue has no application or endpoint layer yet.
-            "Portals" => (typeof(Scheme).Assembly, null, typeof(ISchemeDirectory).Assembly, null),
+            "Administration" => (typeof(MessageTemplate).Assembly, typeof(TemplateService).Assembly, typeof(AuditLogItem).Assembly, typeof(AdministrationEndpoints).Assembly),
+            "Portals" => (typeof(Scheme).Assembly, typeof(SchemeService).Assembly, typeof(ISchemeDirectory).Assembly, typeof(PortalsEndpoints).Assembly),
             _ => throw new ArgumentOutOfRangeException(nameof(module)),
         };
 
@@ -85,13 +91,8 @@ public class LayeringTests
     private static IEnumerable<string> OtherModulesExceptContracts(string module) =>
         ModuleNames.Where(m => m != module).SelectMany(m => Layers(m, "Domain", "Application", "Infrastructure", "Endpoints"));
 
-    private static void AssertNoDependency(Assembly? assembly, string[] forbidden)
+    private static void AssertNoDependency(Assembly assembly, string[] forbidden)
     {
-        if (assembly is null)
-        {
-            return;
-        }
-
         var result = Types.InAssembly(assembly).ShouldNot().HaveDependencyOnAny(forbidden).GetResult();
 
         Assert.True(

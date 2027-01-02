@@ -4,6 +4,7 @@ using Crm.Infrastructure.Common.Persistence;
 using Crm.Infrastructure.Common.Security;
 using Crm.SharedKernel.Auditing;
 using Crm.SharedKernel.Files;
+using Crm.SharedKernel.Retention;
 using Crm.SharedKernel.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -25,6 +26,8 @@ public static class DependencyInjection
 
         services.AddOptions<FileStorageOptions>().Bind(configuration.GetSection(FileStorageOptions.SectionName));
         services.AddScoped<IAuditTrail, AuditTrail>();
+        services.AddScoped<IAuditLogReader, AuditTrail>();
+        services.AddScoped<IRetentionTask, AuditLogRetention>();
         services.AddScoped<IFileStore, LocalFileStore>();
         services.AddSingleton<IFieldProtector, DataProtectionFieldProtector>();
         return services;
@@ -39,7 +42,9 @@ public static class DependencyInjection
         }
 
         await using var scope = services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<SharedDbContext>().Database.MigrateAsync(cancellationToken);
+        var db = scope.ServiceProvider.GetRequiredService<SharedDbContext>();
+        await db.Database.MigrateAsync(cancellationToken);
+        await AuditTrail.ChainExistingAsync(db, cancellationToken);
     }
 
     /// <summary>The one database every module uses, each in its own schema.</summary>

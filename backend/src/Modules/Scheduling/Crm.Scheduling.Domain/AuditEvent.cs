@@ -15,6 +15,8 @@ public enum AuditEventKind
     ReviewApproved,
     SubmittedOnPortal,
     ReportReleased,
+    FindingsOpen,
+    Closed,
     Cancelled,
 }
 

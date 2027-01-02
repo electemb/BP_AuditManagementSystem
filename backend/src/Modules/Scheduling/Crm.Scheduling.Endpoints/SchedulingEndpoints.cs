@@ -27,8 +27,10 @@ public static class SchedulingEndpoints
         MapMyWork(api.MapGroup("/my-work").WithTags("My work"));
         MapVisits(api.MapGroup("/visits").WithTags("Visits"));
         MapExpenses(api.MapGroup("/expenses").WithTags("Expenses"));
+        MapPayables(api.MapGroup("/payables").WithTags("Payables"));
         MapReviews(api.MapGroup("/reviews").WithTags("Internal review"));
         MapPortal(api.MapGroup("/portal").WithTags("Portal tracking"));
+        MapFindings(api.MapGroup("/findings").WithTags("Findings"));
         MapClientReport(api.MapGroup("/public/report-links/{token}").WithTags("Client links"));
         return api;
     }
@@ -145,6 +147,10 @@ public static class SchedulingEndpoints
 
         work.MapGet("/expenses", async (ExpenseService service, CancellationToken ct) => (await service.MineAsync(ct)).ToHttp())
             .RequirePermission(Permissions.Expenses.Read);
+
+        work.MapGet("/payments", async (PayableService service, CancellationToken ct) => (await service.MineAsync(ct)).ToHttp())
+            .RequirePermission(Permissions.Payables.Read)
+            .WithSummary("What the signed-in auditor is owed and has been paid.");
 
         work.MapPost("/expenses", async (HttpRequest http, ExpenseService service, CancellationToken ct) =>
             {
@@ -314,6 +320,72 @@ public static class SchedulingEndpoints
 
         portal.MapGet("/{auditId:guid}/report", async (Guid auditId, PortalService service, CancellationToken ct) => ToFile(await service.OpenReportAsync(auditId, ct)))
             .RequirePermission(Permissions.Release.Read);
+    }
+
+    private static void MapPayables(RouteGroupBuilder payables)
+    {
+        payables.MapGet("/", async (PayableService service, CancellationToken ct) => (await service.ListAsync(ct)).ToHttp())
+            .RequirePermission(Permissions.Payables.Read)
+            .WithSummary("What auditors are owed. One is raised when the fieldwork of an audit ends.");
+
+        payables.MapGet("/margin", async (PayableService service, CancellationToken ct) => (await service.MarginAsync(ct)).ToHttp())
+            .RequirePermission(Permissions.Billing.ReadMargin)
+            .WithSummary("What each audit earned and cost.");
+
+        payables.MapGet("/{id:guid}", async (Guid id, PayableService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttp())
+            .RequirePermission(Permissions.Payables.Read);
+
+        payables.MapPost("/approve", async (PayableIdsRequest request, PayableService service, CancellationToken ct) => (await service.ApproveManyAsync(request, ct)).ToHttp())
+            .Validate<PayableIdsRequest>()
+            .RequirePermission(Permissions.Payables.Approve);
+
+        payables.MapPost("/{id:guid}/approve", async (Guid id, PayableService service, CancellationToken ct) => (await service.ApproveAsync(id, ct)).ToHttp())
+            .RequirePermission(Permissions.Payables.Approve)
+            .WithSummary("Fix the amount, once every claim of the audit is decided.");
+
+        payables.MapPost("/{id:guid}/payment", async (Guid id, RecordPayoutRequest request, PayableService service, CancellationToken ct) =>
+                (await service.PayAsync(id, request, ct)).ToHttp())
+            .Validate<RecordPayoutRequest>()
+            .RequirePermission(Permissions.Payables.Update)
+            .WithSummary("Record a payment that was made at the bank.");
+    }
+
+    private static void MapFindings(RouteGroupBuilder findings)
+    {
+        findings.MapGet("/", async (FindingService service, CancellationToken ct) => (await service.ListAsync(ct)).ToHttp())
+            .RequirePermission(Permissions.Portal.Read)
+            .WithSummary("The findings of every released audit.");
+
+        findings.MapGet("/audits/{auditId:guid}", async (Guid auditId, FindingService service, CancellationToken ct) => (await service.GetAsync(auditId, ct)).ToHttp())
+            .RequirePermission(Permissions.Portal.Read);
+
+        findings.MapPost("/audits/{auditId:guid}", async (Guid auditId, FindingRequest request, FindingService service, CancellationToken ct) =>
+                (await service.AddAsync(auditId, request, ct)).ToHttp())
+            .Validate<FindingRequest>()
+            .RequirePermission(Permissions.Portal.Update)
+            .WithSummary("Add a finding from the portal, after the report is released. The first one opens the findings of the audit.");
+
+        findings.MapPost("/audits/{auditId:guid}/close", async (Guid auditId, FindingService service, CancellationToken ct) => (await service.CloseAuditAsync(auditId, ct)).ToHttp())
+            .RequirePermission(Permissions.Portal.Update)
+            .WithSummary("Close the audit, once none of its findings is open. This is final.");
+
+        findings.MapPut("/{id:guid}", async (Guid id, FindingRequest request, FindingService service, CancellationToken ct) => (await service.ChangeAsync(id, request, ct)).ToHttp())
+            .Validate<FindingRequest>()
+            .RequirePermission(Permissions.Portal.Update);
+
+        findings.MapPost("/{id:guid}/status", async (Guid id, FindingStatusRequest request, FindingService service, CancellationToken ct) =>
+                (await service.MoveAsync(id, request, ct)).ToHttp())
+            .Validate<FindingStatusRequest>()
+            .RequirePermission(Permissions.Portal.Update)
+            .WithSummary("Copy the status from the portal: Submitted, Closed, or Open to open a closed finding again.");
+
+        findings.MapPost("/close", async (FindingIdsRequest request, FindingService service, CancellationToken ct) => (await service.CloseManyAsync(request, ct)).ToHttp())
+            .Validate<FindingIdsRequest>()
+            .RequirePermission(Permissions.Portal.Update);
+
+        findings.MapPost("/remind", async (FindingIdsRequest request, FindingService service, CancellationToken ct) => (await service.RemindAsync(request, ct)).ToHttp())
+            .Validate<FindingIdsRequest>()
+            .RequirePermission(Permissions.Portal.Update);
     }
 
     /// <summary>The report for a client with no account. The secret in the link is what lets them in.</summary>

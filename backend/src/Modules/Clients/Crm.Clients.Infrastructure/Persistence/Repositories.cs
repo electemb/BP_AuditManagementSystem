@@ -5,6 +5,7 @@ using Crm.Clients.Domain.Companies;
 using Crm.Clients.Domain.Enrollments;
 using Crm.Clients.Domain.Facilities;
 using Crm.Clients.Domain.Leads;
+using Crm.Clients.Domain.Privacy;
 using Crm.Clients.Domain.Research;
 using Microsoft.EntityFrameworkCore;
 
@@ -278,4 +279,28 @@ internal sealed class BillingRepository(ClientsDbContext db) : IBillingRepositor
 
     public async Task<IReadOnlyList<BankAccount>> ListBankAccountsAsync(CancellationToken cancellationToken) =>
         await db.BankAccounts.AsNoTracking().OrderBy(a => a.Currency).ThenBy(a => a.CreatedAt).ToListAsync(cancellationToken);
+}
+
+internal sealed class PrivacyRepository(ClientsDbContext db) : IPrivacyRepository
+{
+    private IQueryable<ConsentRecord> Consents => db.Consents.AsNoTracking().OrderByDescending(c => c.GrantedAt).ThenBy(c => c.Purpose);
+
+    public void Add(DataRequest request) => db.DataRequests.Add(request);
+
+    public void Add(ConsentLink link) => db.ConsentLinks.Add(link);
+
+    public async Task<IReadOnlyList<ConsentRecord>> ListConsentsAsync(CancellationToken cancellationToken) => await Consents.ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<ConsentRecord>> ListConsentsOfAsync(Guid companyId, string subjectName, CancellationToken cancellationToken) =>
+        await Consents.Where(c => c.CompanyId == companyId && c.SubjectName.ToLower() == subjectName.Trim().ToLower()).ToListAsync(cancellationToken);
+
+    public Task<ConsentRecord?> FindConsentAsync(Guid id, CancellationToken cancellationToken) => db.Consents.SingleOrDefaultAsync(c => c.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<DataRequest>> ListRequestsAsync(CancellationToken cancellationToken) =>
+        await db.DataRequests.AsNoTracking().OrderByDescending(r => r.DueOn).ThenByDescending(r => r.Number).ToListAsync(cancellationToken);
+
+    public Task<DataRequest?> FindRequestAsync(Guid id, CancellationToken cancellationToken) => db.DataRequests.SingleOrDefaultAsync(r => r.Id == id, cancellationToken);
+
+    public Task<ConsentLink?> FindLinkAsync(string tokenHash, CancellationToken cancellationToken) =>
+        db.ConsentLinks.AsNoTracking().SingleOrDefaultAsync(l => l.TokenHash == tokenHash, cancellationToken);
 }

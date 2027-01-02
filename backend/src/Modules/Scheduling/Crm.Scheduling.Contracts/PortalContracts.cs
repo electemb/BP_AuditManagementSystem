@@ -75,5 +75,7 @@ public sealed record PortalSubmissionRequest(DateOnly? SubmittedOn, string? Note
 public sealed record ReleaseReportRequest(string? Method, DateOnly? PublishedOn);
 
 /// <summary>What a client sees on their link to the report.</summary>
+/// <param name="Findings">What the facility has to correct on the portal, first due first.</param>
 public sealed record ClientReportResponse(
-    string SchemeName, string FacilityName, string PortalName, string Reference, DateOnly PublishedOn, string FileName, DateTimeOffset ExpiresAt);
+    string SchemeName, string FacilityName, string PortalName, string Reference, DateOnly PublishedOn, string FileName, DateTimeOffset ExpiresAt,
+    IReadOnlyList<ClientFinding> Findings);

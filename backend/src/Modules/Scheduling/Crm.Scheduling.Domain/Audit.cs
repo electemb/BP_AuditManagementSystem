@@ -21,8 +21,14 @@ public enum AuditStatus
     /// <summary>The auditor's record is submitted on the portal, and the report is awaited.</summary>
     SubmittedOnPortal,
 
-    /// <summary>The client has the report. Findings come next.</summary>
+    /// <summary>The client has the report.</summary>
     ReportReleased,
+
+    /// <summary>The report named findings, which the facility corrects on the portal.</summary>
+    FindingsOpen,
+
+    /// <summary>Nothing is left to do. This is final.</summary>
+    Closed,
     Cancelled,
 }
 
@@ -138,7 +144,10 @@ public sealed class Audit
     public bool IsAfterFieldwork => DateIsOpen && Status != AuditStatus.InProgress;
 
     /// <summary>The client has the report. From then on Sales may see the portal record (SRS section 2.3).</summary>
-    public bool IsReleased => Status == AuditStatus.ReportReleased;
+    public bool IsReleased => CanClose || Status == AuditStatus.Closed;
+
+    /// <summary>The report is out and the audit is not closed, so findings are recorded and followed.</summary>
+    public bool CanClose => Status is AuditStatus.ReportReleased or AuditStatus.FindingsOpen;
 
     /// <summary>Fieldwork is done and the auditor is completing the record, for the first time or after a return.</summary>
     public bool AwaitsSubmission => Status is AuditStatus.FieldworkDone or AuditStatus.Returned;
@@ -385,6 +394,33 @@ public sealed class Audit
         Status = AuditStatus.ReportReleased;
         UpdatedAt = now;
         Record(AuditEventKind.ReportReleased, detail, now);
+        return true;
+    }
+
+    /// <summary>A finding was added from the portal. Only the first one moves the audit.</summary>
+    public void OpenFindings(DateTimeOffset now)
+    {
+        if (Status != AuditStatus.ReportReleased)
+        {
+            return;
+        }
+
+        Status = AuditStatus.FindingsOpen;
+        UpdatedAt = now;
+        Record(AuditEventKind.FindingsOpen, null, now);
+    }
+
+    /// <summary>Ends the audit. Whether every finding is closed is for the caller to check.</summary>
+    public bool Close(string detail, DateTimeOffset now)
+    {
+        if (!CanClose)
+        {
+            return false;
+        }
+
+        Status = AuditStatus.Closed;
+        UpdatedAt = now;
+        Record(AuditEventKind.Closed, detail, now);
         return true;
     }
 }

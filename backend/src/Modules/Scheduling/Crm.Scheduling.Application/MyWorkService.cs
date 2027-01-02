@@ -35,21 +35,28 @@ public sealed class MyWorkService(
         var mine = await offers.ListForAuditorAsync(me.Id, cancellationToken);
         var booked = await audits.ListBookedAsync(me.Id, cancellationToken);
         var offered = (await audits.FindManyAsync([.. mine.Select(o => o.AuditId).Distinct()], cancellationToken)).ToDictionary(a => a.Id);
-        var toComplete = (await audits.ListForAuditorAsync(me.Id, cancellationToken))
+        var after = (await audits.ListForAuditorAsync(me.Id, cancellationToken))
             .Where(a => a.IsAfterFieldwork)
             .ToList();
-        var names = await reader.NamesAsync([.. offered.Values, .. booked, .. toComplete], [], cancellationToken);
+        var names = await reader.NamesAsync([.. offered.Values, .. booked, .. after], [], cancellationToken);
 
         return new MyWorkResponse(
             [.. mine.Where(o => offered.ContainsKey(o.AuditId)).Select(o => ToLine(o, offered[o.AuditId], me, names))],
             [.. booked.Where(a => a.Schedule is not null).OrderBy(a => a.Schedule!.FirstDay).Select(a => ToLine(a, names))],
-            [.. toComplete.Where(a => a.Schedule is not null).OrderByDescending(a => a.Schedule!.FirstDay).Select(a => ToLine(a, names))],
+            LatestFirst(closed: false),
+            LatestFirst(closed: true),
             me.External,
             me.ConductAccepted,
             me.BaseCity,
             Offer.DeclineReasons,
             access.Today,
             (await reader.SettingsAsync(cancellationToken)).CheckInRadiusMetres);
+
+        List<MyAuditLine> LatestFirst(bool closed) =>
+        [
+            .. after.Where(a => a.Schedule is not null && a.Status == AuditStatus.Closed == closed)
+                .OrderByDescending(a => a.Schedule!.FirstDay).Select(a => ToLine(a, names)),
+        ];
     }
 
     /// <summary>

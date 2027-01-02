@@ -36,9 +36,18 @@
     <Project Path="src/Modules/Identity/Crm.Identity.Endpoints/Crm.Identity.Endpoints.csproj" />
     <Project Path="src/Modules/Identity/Crm.Identity.Infrastructure/Crm.Identity.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Administration/">
+    <Project Path="src/Modules/Administration/Crm.Administration.Application/Crm.Administration.Application.csproj" />
+    <Project Path="src/Modules/Administration/Crm.Administration.Contracts/Crm.Administration.Contracts.csproj" />
+    <Project Path="src/Modules/Administration/Crm.Administration.Domain/Crm.Administration.Domain.csproj" />
+    <Project Path="src/Modules/Administration/Crm.Administration.Endpoints/Crm.Administration.Endpoints.csproj" />
+    <Project Path="src/Modules/Administration/Crm.Administration.Infrastructure/Crm.Administration.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Portals/">
+    <Project Path="src/Modules/Portals/Crm.Portals.Application/Crm.Portals.Application.csproj" />
     <Project Path="src/Modules/Portals/Crm.Portals.Contracts/Crm.Portals.Contracts.csproj" />
     <Project Path="src/Modules/Portals/Crm.Portals.Domain/Crm.Portals.Domain.csproj" />
+    <Project Path="src/Modules/Portals/Crm.Portals.Endpoints/Crm.Portals.Endpoints.csproj" />
     <Project Path="src/Modules/Portals/Crm.Portals.Infrastructure/Crm.Portals.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">

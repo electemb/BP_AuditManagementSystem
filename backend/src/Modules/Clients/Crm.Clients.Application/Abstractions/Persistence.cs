@@ -4,6 +4,7 @@ using Crm.Clients.Domain.Companies;
 using Crm.Clients.Domain.Enrollments;
 using Crm.Clients.Domain.Facilities;
 using Crm.Clients.Domain.Leads;
+using Crm.Clients.Domain.Privacy;
 using Crm.Clients.Domain.Research;
 
 namespace Crm.Clients.Application.Abstractions;
@@ -102,6 +103,29 @@ public interface IEnrollmentRepository
     void AddLink(EnrollmentLink link);
 
     Task<EnrollmentLink?> FindLinkAsync(string tokenHash, CancellationToken cancellationToken);
+}
+
+/// <summary>Consents across all clients, and the requests people make about their own data.</summary>
+public interface IPrivacyRepository
+{
+    void Add(DataRequest request);
+
+    void Add(ConsentLink link);
+
+    /// <summary>Every consent, newest first. Read-only.</summary>
+    Task<IReadOnlyList<ConsentRecord>> ListConsentsAsync(CancellationToken cancellationToken);
+
+    /// <summary>What one person agreed to for one company, newest first. Read-only.</summary>
+    Task<IReadOnlyList<ConsentRecord>> ListConsentsOfAsync(Guid companyId, string subjectName, CancellationToken cancellationToken);
+
+    Task<ConsentRecord?> FindConsentAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Every request, latest due first. Read-only.</summary>
+    Task<IReadOnlyList<DataRequest>> ListRequestsAsync(CancellationToken cancellationToken);
+
+    Task<DataRequest?> FindRequestAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<ConsentLink?> FindLinkAsync(string tokenHash, CancellationToken cancellationToken);
 }
 
 public interface IResearchRepository

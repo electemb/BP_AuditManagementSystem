@@ -5,6 +5,7 @@ using Crm.Clients.Contracts;
 using Crm.Clients.Application.Enrollments;
 using Crm.Clients.Application.Facilities;
 using Crm.Clients.Application.Leads;
+using Crm.Clients.Application.Privacy;
 using Crm.Clients.Application.Research;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
@@ -35,6 +36,7 @@ public static class DependencyInjection
         services.AddScoped<BillingService>();
         services.AddScoped<InvoiceService>();
         services.AddScoped<BankAccountService>();
+        services.AddScoped<PrivacyService>();
 
         services.AddValidatorsFromAssemblyContaining<ClientAccess>(includeInternalTypes: true);
         return services;

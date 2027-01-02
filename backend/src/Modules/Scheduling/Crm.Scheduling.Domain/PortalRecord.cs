@@ -68,6 +68,7 @@ public sealed class PortalRecord
     {
         AuditId = auditId;
         CreatedAt = now;
+        Stages = [.. stages];
         ChangeReference(reference, link, today, savedBy, now);
         if (stages.Count > 0)
         {
@@ -81,7 +82,10 @@ public sealed class PortalRecord
 
     public string Link { get; private set; } = string.Empty;
 
-    /// <summary>The place of the stage reached in the stages of the scheme, from 0.</summary>
+    /// <summary>The stages of the scheme as they were when the reference was added. A later change of the scheme does not move this audit.</summary>
+    public List<string> Stages { get; private set; } = [];
+
+    /// <summary>The place of the stage reached in <see cref="Stages"/>, from 0.</summary>
     public int Stage { get; private set; }
 
     public DateOnly? SubmittedOn { get; private set; }
@@ -112,6 +116,12 @@ public sealed class PortalRecord
 
     /// <summary>Goes up with each change, so that two people who save at the same moment do not undo each other's work.</summary>
     public int Version { get; private set; }
+
+    /// <summary>
+    /// Marks the record as changed. Findings and the closing of the audit do this, so that a finding
+    /// cannot be added or opened again at the moment the audit is closed.
+    /// </summary>
+    public void Mark() => Version++;
 
     public IReadOnlyList<PortalStep> Steps => _steps;
 

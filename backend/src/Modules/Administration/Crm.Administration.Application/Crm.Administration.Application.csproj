@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Crm.Administration.Domain\Crm.Administration.Domain.csproj" />
+    <ProjectReference Include="..\Crm.Administration.Contracts\Crm.Administration.Contracts.csproj" />
+    <ProjectReference Include="..\..\Identity\Crm.Identity.Contracts\Crm.Identity.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\Crm.SharedKernel\Crm.SharedKernel.csproj" />
+  </ItemGroup>
+</Project>

@@ -9,12 +9,13 @@ import { MyExpensesScreen } from "./expenses-screen";
 export const metadata: Metadata = { title: "Expenses" };
 
 async function MyExpensesContent() {
-  if (!isAuditor(await getProfile())) {
+  const profile = await getProfile();
+  if (!isAuditor(profile)) {
     return <NoAccess />;
   }
 
   const claims = await authedApi<MyExpenses>("/my-work/expenses");
-  return claims.ok ? <MyExpensesScreen claims={claims.data} /> : <Note kind="bad">{claims.problem.detail}</Note>;
+  return claims.ok ? <MyExpensesScreen claims={claims.data} paidFees={profile.userType === "Auditor"} /> : <Note kind="bad">{claims.problem.detail}</Note>;
 }
 
 export default function MyExpensesPage() {

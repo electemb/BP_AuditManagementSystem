@@ -145,8 +145,9 @@ export type MyAudit = {
 export type MyWork = {
   offers: MyOffer[];
   booked: MyAudit[];
-  /** Audits after fieldwork, latest first. */
+  /** Audits after fieldwork that are not closed, latest first. */
   toComplete: MyAudit[];
+  closed: MyAudit[];
   external: boolean;
   conductAccepted: boolean;
   baseCity: string;
@@ -216,7 +217,7 @@ export type ExpenseLine = {
 
 export type ExpenseList = { items: ExpenseLine[]; canApprove: boolean };
 
-export type AuditStatus = "ReadyToSchedule" | "Scheduled" | "InProgress" | "FieldworkDone" | "UnderReview" | "Returned" | "SubmittedOnPortal" | "ReportReleased" | "Cancelled";
+export type AuditStatus = "ReadyToSchedule" | "Scheduled" | "InProgress" | "FieldworkDone" | "UnderReview" | "Returned" | "SubmittedOnPortal" | "ReportReleased" | "FindingsOpen" | "Closed" | "Cancelled";
 
 /** One audit with its visit and claims, for the office and for the auditor who has it. */
 export type AuditVisit = {
@@ -274,6 +275,10 @@ export type AuditListItem = {
   auditorName: string | null;
   manDays: number;
   status: AuditStatus;
+  /** The day the advance was in and the audit could be planned. */
+  openedOn: string;
+  /** Counted on the list of all audits only, not on the calendar. */
+  timesRescheduled: number;
   /** Null when there is none, or this reader may not see it yet. */
   portalReference: string | null;
 };
@@ -294,6 +299,8 @@ export type AuditEventKind =
   | "ReviewApproved"
   | "SubmittedOnPortal"
   | "ReportReleased"
+  | "FindingsOpen"
+  | "Closed"
   | "Cancelled";
 
 export type AuditHistoryLine = { kind: AuditEventKind; detail: string | null; requestedBy: string | null; charge: number | null; at: string };
@@ -460,4 +467,144 @@ export type ClientReport = {
   publishedOn: string;
   fileName: string;
   expiresAt: string;
+  /** What the facility has to correct on the portal, first due first. */
+  findings: { title: string; severity: string; dueOn: string; status: FindingStatus; overdue: boolean }[];
+};
+
+// ---------- Findings ----------
+
+export type FindingStatus = "Open" | "Submitted" | "Closed";
+
+/** One finding. The full text and the facility's answer stay on the portal. */
+export type FindingLine = {
+  id: string;
+  number: string;
+  auditId: string;
+  auditNumber: string;
+  companyName: string;
+  facilityName: string;
+  schemeName: string;
+  reference: string;
+  /** The audit's record on the portal. */
+  link: string;
+  title: string;
+  severity: string;
+  raisedOn: string;
+  dueOn: string;
+  status: FindingStatus;
+  overdue: boolean;
+  closedOn: string | null;
+  canChange: boolean;
+};
+
+export type FindingList = {
+  items: FindingLine[];
+  /** Audits a finding can be added to. Empty for a reader who may not. */
+  audits: { auditId: string; number: string; companyName: string; facilityName: string }[];
+  canUpdate: boolean;
+  today: string;
+};
+
+/** The findings of one audit, and what is needed to add another. */
+export type AuditFindings = {
+  auditId: string;
+  auditNumber: string;
+  schemeName: string;
+  portalName: string;
+  released: boolean;
+  nextReference: string;
+  publishedOn: string | null;
+  /** The days count from the day the report was published. */
+  severities: { name: string; days: number }[];
+  items: FindingLine[];
+  can: { add: boolean; close: boolean };
+  today: string;
+};
+
+// ---------- Schemes ----------
+
+/** An audit scheme and the rules for its audits. */
+export type Scheme = {
+  id: string;
+  code: string;
+  name: string;
+  portalName: string;
+  portalUrl: string;
+  /** What the portal calls a facility's ID. */
+  facilityIdLabel: string;
+  qualification: string;
+  status: "Draft" | "Live";
+  reviewRequired: boolean;
+  storesReport: boolean;
+  lateAfterDays: number;
+  severities: { name: string; days: number }[];
+  stages: string[];
+  audits: number;
+};
+
+export type SchemeList = { items: Scheme[]; canManage: boolean };
+
+// ---------- Auditor payables ----------
+
+export type PayableStatus = "Raised" | "Approved" | "Paid";
+
+/** What one auditor is owed for one audit, in rupees. */
+export type PayableLine = {
+  id: string;
+  number: string;
+  auditId: string;
+  auditNumber: string;
+  facilityName: string;
+  companyName: string;
+  scheme: string;
+  auditorId: string;
+  auditorName: string;
+  external: boolean;
+  raisedOn: string;
+  fee: number;
+  /** Approved claims. They can still change until the payable is approved. */
+  expenses: number;
+  taxDeducted: number;
+  net: number;
+  currency: string;
+  /** Claims not decided yet. While there are any, the payable cannot be approved. */
+  waitingClaims: number;
+  status: PayableStatus;
+  paidOn: string | null;
+  reference: string | null;
+};
+
+export type PayableRights = { approve: boolean; pay: boolean; margin: boolean };
+
+export type PayableList = { items: PayableLine[]; can: PayableRights };
+
+export type PayoutMode = "Neft" | "Rtgs" | "Upi" | "Cheque";
+
+export type PayableDetail = {
+  payable: PayableLine;
+  manDays: number;
+  /** Null for an employee. */
+  rate: number | null;
+  perAudit: boolean;
+  mode: PayoutMode | null;
+  claims: ExpenseLine[];
+  suggestedTax: number;
+  today: string;
+  can: PayableRights;
+};
+
+/** What one audit earned and cost. Costs are in rupees; the margin is null when the client pays in another currency. */
+export type MarginLine = {
+  auditId: string;
+  auditNumber: string;
+  companyName: string;
+  scheme: string;
+  auditorName: string;
+  external: boolean;
+  currency: string;
+  revenue: number;
+  fee: number;
+  expenses: number;
+  margin: number | null;
+  marginPercent: number | null;
 };

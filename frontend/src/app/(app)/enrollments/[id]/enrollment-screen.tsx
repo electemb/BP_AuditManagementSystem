@@ -6,10 +6,10 @@ import { useState } from "react";
 import { Muted } from "@/components/data";
 import { ConfirmBox, useToast } from "@/components/overlay";
 import { Button, DescriptionList, Empty, Icon, LinkButton, Note, PageHead, Panel, Pill } from "@/components/ui";
-import type { ClientRights, Enrollment, EnrollmentStatus, KycDocument } from "@/lib/client-types";
+import { CONSENT_LABELS, type ClientRights, type Enrollment, type EnrollmentStatus, type KycDocument } from "@/lib/client-types";
 import { formatDate } from "@/lib/format";
 import { downloadKycFile } from "../../companies/company-forms";
-import { CONSENT_LABELS, SOURCE_LABELS, STATUS_LABELS } from "../application-model";
+import { SOURCE_LABELS, STATUS_LABELS } from "../application-model";
 import { startResearch } from "../../research/actions";
 import { statusLabel } from "../../research/research-model";
 import { useEnrollmentMoves } from "../enrollment-dialogs";
@@ -171,7 +171,7 @@ export function EnrollmentScreen({ enrollment, rights }: { enrollment: Enrollmen
                   {latestByPurpose(enrollment).map((consent) => (
                     <div key={consent.id} className="row" style={{ minHeight: 34 }}>
                       <span className="sp">{CONSENT_LABELS[consent.purpose]}</span>
-                      <Pill>Granted</Pill>
+                      <Pill>{consent.withdrawnAt ? "Withdrawn" : "Granted"}</Pill>
                     </div>
                   ))}
                 </div>

@@ -55,6 +55,9 @@ public sealed class SchedulingAccess(ICurrentUser currentUser, IPermissionServic
 
     public DateOnly Today => DateOnly.FromDateTime(Now.ToOffset(BusinessOffset).DateTime);
 
+    /// <summary>The day of a moment where the business is.</summary>
+    public static DateOnly DayOf(DateTimeOffset moment) => DateOnly.FromDateTime(moment.ToOffset(BusinessOffset).DateTime);
+
     /// <summary>A moment given as a date and a time of day where the business is.</summary>
     public static DateTimeOffset At(DateOnly day, TimeOnly time) => new DateTimeOffset(day.ToDateTime(time), BusinessOffset).ToUniversalTime();
 

@@ -232,6 +232,35 @@ public sealed class VisitTests
         Assert.False(audit.CanSubmitOnPortal(reviewNeeded: true, reviewApproved: true));
         Assert.True(audit.ReleaseReport("By portal notice", Now));
         Assert.True(audit is { IsReleased: true, DateIsOpen: true, CanCancel: false });
+
+        // Only the first finding moves the audit. Closing is final.
+        audit.OpenFindings(Now);
+        audit.OpenFindings(Now);
+        Assert.True(audit is { Status: AuditStatus.FindingsOpen, IsReleased: true, CanClose: true });
+        Assert.Single(audit.History, e => e.Kind == AuditEventKind.FindingsOpen);
+        Assert.True(audit.Close("All findings closed", Now));
+        Assert.False(audit.Close("All findings closed", Now));
+        audit.OpenFindings(Now);
+        Assert.True(audit is { Status: AuditStatus.Closed, IsReleased: true, CanClose: false, CanCancel: false });
+    }
+
+    [Fact]
+    public void A_finding_follows_the_portal_and_is_overdue_after_its_due_date()
+    {
+        var due = new DateOnly(2027, 3, 1);
+        var finding = new Finding(Guid.NewGuid(), Finding.NumberFor(7), new FindingContent(" ZAA1/1 ", "Exit blocked", "Major", due), due.AddDays(-60), User, Now);
+        Assert.Equal(("FD-0007", "ZAA1/1"), (finding.Number, finding.Reference));
+        Assert.False(finding.IsOverdue(due));
+        Assert.True(finding.IsOverdue(due.AddDays(1)));
+        Assert.False(finding.MoveTo(FindingStatus.Open, due, User, Now));
+        Assert.True(finding.MoveTo(FindingStatus.Submitted, due, User, Now));
+        Assert.False(finding.MoveTo(FindingStatus.Submitted, due, User, Now));
+        Assert.True(finding.IsOverdue(due.AddDays(1)));
+        Assert.True(finding.MoveTo(FindingStatus.Closed, due, User, Now));
+        Assert.Equal(due, finding.ClosedOn);
+        Assert.False(finding.IsOverdue(due.AddDays(1)));
+        Assert.True(finding.MoveTo(FindingStatus.Open, due, User, Now));
+        Assert.Null(finding.ClosedOn);
     }
 
     [Theory]

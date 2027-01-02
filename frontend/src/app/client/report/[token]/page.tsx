@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { DescriptionList, Empty, Icon, PageSkeleton, Panel } from "@/components/ui";
+import { Due } from "@/components/data";
+import { DescriptionList, Empty, Icon, PageSkeleton, Panel, Pill } from "@/components/ui";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import type { ClientReport } from "@/lib/scheduling-types";
@@ -50,6 +51,24 @@ async function ClientReportContent({ params }: { params: Promise<{ token: string
           ]}
         />
       </Panel>
+      {report.findings.length ? (
+        <div style={{ marginTop: 16 }}>
+          <Panel title="Findings to fix" description={`Send your corrective actions on ${report.portalName}, not here.`} raw>
+            <div className="li">
+              {report.findings.map((finding, index) => (
+                <div key={index}>
+                  <span className="cell sp">
+                    <b>{finding.title}</b>
+                    <small>{finding.severity}</small>
+                  </span>
+                  <Due date={finding.dueOn} done={finding.status === "Closed"} />
+                  <Pill>{finding.overdue ? "Overdue" : finding.status}</Pill>
+                </div>
+              ))}
+            </div>
+          </Panel>
+        </div>
+      ) : null}
     </>
   );
 }

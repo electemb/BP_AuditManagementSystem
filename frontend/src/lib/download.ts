@@ -19,3 +19,21 @@ export async function downloadFile(url: string, init: RequestInit, fileName: str
   setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
   return null;
 }
+
+/**
+ * Saves rows as a CSV file. Text a spreadsheet would run as a formula gets an apostrophe in front,
+ * because some of it is typed by people outside the company. Numbers and phone numbers stay as they are.
+ */
+export function saveCsv(name: string, rows: (string | number)[][]) {
+  const cell = (value: string | number) => {
+    const text = String(value);
+    const formula = typeof value === "string" && (/^[=@\t\r]/.test(text) || (/^[+-]/.test(text) && !/^[+-][\d\s().,-]*$/.test(text)));
+    return `"${(formula ? `'${text}` : text).replace(/"/g, '""')}"`;
+  };
+  const url = URL.createObjectURL(new Blob([`\uFEFF${rows.map((row) => row.map(cell).join(",")).join("\r\n")}`], { type: "text/csv" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}

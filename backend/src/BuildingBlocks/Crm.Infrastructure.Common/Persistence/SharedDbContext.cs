@@ -28,6 +28,9 @@ public sealed class SharedDbContext(DbContextOptions<SharedDbContext> options) :
             entry.Property(e => e.Detail).HasMaxLength(1000);
             entry.Property(e => e.Reason).HasMaxLength(500);
             entry.Property(e => e.IpAddress).HasMaxLength(64);
+            entry.Property(e => e.PreviousHash).HasMaxLength(AuditEntry.HashLength);
+            entry.Property(e => e.Hash).HasMaxLength(AuditEntry.HashLength);
+            entry.HasIndex(e => e.Number).IsUnique();
             entry.HasIndex(e => e.OccurredAt);
             entry.HasIndex(e => new { e.EntityType, e.EntityId });
         });

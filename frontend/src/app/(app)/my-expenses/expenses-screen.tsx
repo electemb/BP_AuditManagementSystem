@@ -2,14 +2,14 @@
 
 import { useState } from "react";
 import { useToast } from "@/components/overlay";
-import { Button, Empty, Note, PageHead, Panel } from "@/components/ui";
+import { Button, Empty, LinkButton, Note, PageHead, Panel } from "@/components/ui";
 import { formatDate, money, plural } from "@/lib/format";
 import type { ExpenseStatus, MyExpenses } from "@/lib/scheduling-types";
 import { sumOf } from "../visits/visit-model";
 import { ExpenseForm, ExpenseRow } from "../visits/visit-parts";
 
 /** The auditor's own claims: what waits for Operations, what is approved, and a form to add one. */
-export function MyExpensesScreen({ claims }: { claims: MyExpenses }) {
+export function MyExpensesScreen({ claims, paidFees }: { claims: MyExpenses; paidFees: boolean }) {
   const toast = useToast();
   const [adding, setAdding] = useState(false);
   const of = (status: ExpenseStatus) => claims.items.filter((expense) => expense.status === status);
@@ -23,11 +23,18 @@ export function MyExpensesScreen({ claims }: { claims: MyExpenses }) {
         title="Expenses"
         description="Claim travel, food and lodging after a visit."
         actions={
-          canClaim ? (
-            <Button kind="p" icon="plus" onClick={() => setAdding(true)}>
-              Add expense
-            </Button>
-          ) : null
+          <>
+            {paidFees ? (
+              <LinkButton href="/my-payments" icon="wallet">
+                My payments
+              </LinkButton>
+            ) : null}
+            {canClaim ? (
+              <Button kind="p" icon="plus" onClick={() => setAdding(true)}>
+                Add expense
+              </Button>
+            ) : null}
+          </>
         }
       />
       <div className="kpis">

@@ -80,6 +80,8 @@ public static class DependencyInjection
         services.AddScoped<ISecurityPolicyRepository, SecurityPolicyRepository>();
         services.AddScoped<IUserDirectory, UserDirectory>();
         services.AddScoped<IUserLookup, UserLookup>();
+        services.AddScoped<ISecurityLog, SecurityLog>();
+        services.AddScoped<Crm.SharedKernel.Retention.IRetentionTask, SecurityEventRetention>();
         services.AddScoped<ISecurityEventLog, SecurityEventLog>();
 
         // Keys that protect password-reset and invitation links. Kept in the database so the

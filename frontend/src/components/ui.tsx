@@ -45,12 +45,12 @@ const TONES: Record<string, Tone> = {};
 function tone(value: Tone, statuses: string) {
   for (const status of statuses.split("|")) TONES[status] = value;
 }
-tone("ok", "Active|On|Verified|Granted|Completed|Confirmed|Valid|Live|Available|Approved|Go|Converted|Accepted|Signed|Paid|Settled|Registered|Scheduled|Report released");
-tone("warn", "Onboarding|Pending|Off|Suspended|On hold|Expiring|Due soon|Open|Go with conditions|Medium|Awaiting approval|Negotiation|Awaiting client|Expired|Part paid|Unpaid|Unannounced|Returned");
-tone("bad", "Ended|Overdue|Rejected|Declined|Withdrawn|Cancelled|No-go|High|Lost");
-tone("info", "Full time|Internal|Employee|Submitted|Sent|Under research|In progress|Contacted|Offered|Semi-announced|Under review|In review|Submitted on portal");
+tone("ok", "Active|On|Verified|Granted|Completed|Confirmed|Valid|Live|Available|Approved|Go|Converted|Accepted|Signed|Paid|Settled|Registered|Scheduled|Report released|Closed");
+tone("warn", "Onboarding|Pending|Off|Suspended|On hold|Expiring|Due soon|Open|Go with conditions|Medium|Awaiting approval|Negotiation|Awaiting client|Expired|Part paid|Unpaid|Unannounced|Returned|Findings open|Major|To approve|Waiting for approval");
+tone("bad", "Business critical|Critical|Ended|Overdue|Rejected|Declined|Withdrawn|Cancelled|No-go|High|Lost");
+tone("info", "Minor|Full time|Internal|Employee|Submitted|Sent|Under research|In progress|Contacted|Offered|Semi-announced|Under review|In review|Submitted on portal");
 tone("vio", "Freelancer|External|Auditor|Customer");
-tone("teal", "Announced|Contract|Ready to schedule|Fieldwork done");
+tone("teal", "Announced|Contract|Ready to schedule|Fieldwork done|Ready to pay");
 
 /** A status pill. The colour follows the status word unless a tone is given. */
 export function Pill({ children, tone: given }: { children: string; tone?: Tone }) {

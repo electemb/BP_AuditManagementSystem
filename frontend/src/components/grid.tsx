@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
+import { saveCsv } from "@/lib/download";
 import { Menu, PickList, type MenuItem } from "./overlay";
 import { Button, Empty, Icon } from "./ui";
 
@@ -37,20 +38,22 @@ type Props<T> = {
   empty?: [icon: string, title: string, description: string];
   /** Actions on the rows ticked. Each gets the ids and a function that clears the selection. */
   bulk?: { label: string; icon: string; onRun: (ids: string[], done: () => void) => void }[];
+  /** Rows on a page to begin with. */
+  pageSize?: 10 | 25;
   /** A line of totals for the rows that match the search and filters, shown under the table. */
   totals?: (rows: T[]) => ReactNode;
 };
 
 const SIZES = [10, 25, 50, 100];
 
-export function Grid<T>({ name, rows, rowId, columns, placeholder = "Search", sort: initialSort, segments, filters = [], actions, onOpen, empty, bulk, totals }: Props<T>) {
+export function Grid<T>({ name, rows, rowId, columns, placeholder = "Search", sort: initialSort, segments, filters = [], actions, onOpen, empty, bulk, pageSize = 10, totals }: Props<T>) {
   const [selected, setSelected] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [segment, setSegment] = useState(segments?.[0]?.label ?? "");
   const [picked, setPicked] = useState<Record<string, string[]>>({});
   const [sort, setSort] = useState(initialSort ?? null);
   const [page, setPage] = useState(1);
-  const [size, setSize] = useState(10);
+  const [size, setSize] = useState<number>(pageSize);
   const [hiddenKeys, setHiddenKeys] = useState(() => columns.filter((column) => column.hidden).map((column) => column.key));
   const [pop, setPop] = useState<{ kind: string; anchor: HTMLElement; row?: T } | null>(null);
 
@@ -95,14 +98,7 @@ export function Grid<T>({ name, rows, rowId, columns, placeholder = "Search", so
   const rowActions = visible.map((row) => (actions?.(row) ?? []).filter((action): action is GridRowAction => Boolean(action)));
 
   function exportCsv() {
-    const cell = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`;
-    const lines = [shown.map((column) => cell(column.label)), ...filtered.map((row) => shown.map((column) => cell(column.value(row))))];
-    const url = URL.createObjectURL(new Blob([`\uFEFF${lines.map((line) => line.join(",")).join("\r\n")}`], { type: "text/csv" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    saveCsv(name, [shown.map((column) => column.label), ...filtered.map((row) => shown.map((column) => column.value(row)))]);
   }
 
   // Rows that have since been filtered out or deleted do not stay selected.

@@ -123,19 +123,32 @@ Differences from the first plan, and why:
 - A lead and a facility refer to a scheme by its code (`SMETA`), not its id, so the clients module needs nothing from the portals schema.
 - Phone and email are stored in the clear and masked by the API. They are shown in full only to the owner or an administrator, after a reason that is written to the audit log. Column encryption for them is still to do, together with the blind index on `tax_id`.
 - A contact belongs to a company only. Linking a contact to a facility and to a sign-in comes with the customer app.
-- Consent for a lead or a contact added by hand is recorded on that record. Consent given with an enrollment is kept in `consents` (section 4.5). The full consent register (section 4.4) will take both over.
+- Consent for a lead or a contact added by hand is recorded on that record. Consent given with an enrollment is kept in `consents` (section 4.5). The consent register (section 4.4) shows the second kind.
 
 Also built in `shared` (section 4.2): `audit_entries` (who did what to which record, with the reason for reveals, file views and KYC deletions) and `stored_files` (files on local disk in Development, with a SHA-256; virus scanning and object storage are still to do). In `portals` (section 4.11): `schemes`, seeded with Sedex SMETA, Higg FEM and SLCP.
 
 ### 4.4 `consent`: personal-data consent and requests
 
+Built inside the Clients module (schema `crm`), next to the enrollments that the consents come from. The retention rules are in the Administration module (schema `administration`).
+
 | Entity | Purpose | Key fields | Status |
 |---|---|---|---|
 | `privacy_notice` | A version of the notice people agree to | version, language, body, published_at | Planned |
-| `consent_record` | One person's consent for one purpose | subject_type, subject_id, purpose, notice_version, language, granted_at, channel, ip, device, withdrawn_at | Planned |
-| `data_subject_request` | An access, correction or deletion request | subject, type, received_at, due_at (30 days), status, handled_by, outcome | Planned |
-| `retention_policy` | How long each kind of data is kept | data_type, keep_for, action (Delete / Anonymise) | Planned |
-| `retention_run` | What the nightly job removed | policy_id, ran_at, records_affected | Planned |
+| `consents` | One person's consent for one purpose | see section 4.5, with withdrawn_at, withdrawn_by, withdrawal_note | Built |
+| `consent_links` | A private link for the person who gave a consent | token_hash, company_id, subject_name, created_by, created_at, expires_at (30 days) | Built |
+| `data_requests` | A request to see, correct or delete personal data | number (`DR-NNN`), type, person_name, company_id, received_on, due_on (30 days), identity_checked, details, completed_on, outcome, recorded_by, completed_by | Built |
+| `retention_policies` | How long each kind of record is kept, and the last run of the nightly job | kind, keep_for, unit (Months / Years), action (Delete / Anonymise), last_run_on, last_removed | Built |
+
+Rules in the code:
+
+- All of it needs `admin.data_requests.manage`, which Admin holds, apart from what a person does through their own link.
+- The register holds the consents given with an enrollment. Consent for a lead or a contact added by hand stays on that record.
+- A withdrawal is for one purpose and is final. An enrollment whose consent for audit services is withdrawn gets no new quotation. The other purposes have no processing yet that a withdrawal could stop.
+- Only the SHA-256 of a link's token is stored. The link shows what the person agreed to for the company, and lets them withdraw it or send a request about their data.
+- A request is completed with the person's identity checked and an outcome in writing. The export holds everything kept about the person at the company, and each export is logged.
+- There are seven kinds of retention: audit records, audit log, check-in locations, KYC documents, lead contact details, auditor bank details and consent records. Each module removes its own data (`IRetentionTask`). Only lead contacts and consents can be anonymised; the rest are deleted.
+- KYC documents and consents are kept while the client has a newer enrollment. An audit that still owes its auditor money is kept. Quotations and invoices are never removed by the job.
+- The job runs after 02:00 India time, once a day for each kind, and only when `Retention:Enabled` is `true`. It is off by default until the periods are confirmed with counsel.
 
 ### 4.5 `enrollment`: a request for an audit
 
@@ -284,7 +297,7 @@ Built as its own module (`backend/src/Modules/Scheduling`, schema `scheduling`).
 
 | Entity | Purpose | Key fields | Status |
 |---|---|---|---|
-| `audits` | One audit to deliver | number (`AUD-YYYY-NNNN`), proforma_id (unique), agreement_id, quotation_id, enrollment_id, company_id, paying_company_id, facility_id, scheme_code, man_days, status (ReadyToSchedule / Scheduled / InProgress / FieldworkDone / UnderReview / Returned / SubmittedOnPortal / ReportReleased / Cancelled), communication (Announced / SemiAnnounced / Unannounced), window_from, window_to, client_confirmed, has_date, auditor_id, assigned_at | Built |
+| `audits` | One audit to deliver | number (`AUD-YYYY-NNNN`), proforma_id (unique), agreement_id, quotation_id, enrollment_id, company_id, paying_company_id, facility_id, scheme_code, man_days, status (ReadyToSchedule / Scheduled / InProgress / FieldworkDone / UnderReview / Returned / SubmittedOnPortal / ReportReleased / FindingsOpen / Closed / Cancelled), communication (Announced / SemiAnnounced / Unannounced), window_from, window_to, client_confirmed, has_date, auditor_id, assigned_at | Built |
 | `audit_schedule_restricted` | The first day on site, apart from the audit so that it can be guarded on its own | audit_id, first_day | Built |
 | `audit_schedule_history_restricted` | Changes to the first day, kept out of the general audit log | audit_id, old_day, new_day, changed_by, changed_at | Built |
 | `audit_offers` | A request to an auditor to take the audit, or a direct assignment | number (`OF-NNNN`), audit_id, auditor_id, fee, status (Offered / Accepted / Declined / Expired / Withdrawn), sent_on, expires_at, note, sent_by (Email, WhatsApp), reply_channel, reason, conflict_confirmed, responded_at, created_by | Built |
@@ -292,6 +305,9 @@ Built as its own module (`backend/src/Modules/Scheduling`, schema `scheduling`).
 | `visits` | The auditor's time at the facility, one for each audit | audit_id (unique), auditor_id, check_in_at, check_in_latitude, check_in_longitude, distance_metres, manual, manual_reason, recorded_by, check_out_at, check_out_latitude, check_out_longitude, check_out_distance_metres, check_out_by, check_out_reason | Built |
 | `expenses` | What an auditor claims for a visit | number (`EX-NNNN`), audit_id, auditor_id, type (Travel / Food / Lodging), from, to, kilometres, spent_on, amount, description, receipt_file_id, receipt_file_name, status (Submitted / Approved / Rejected), reason, decided_by, decided_at | Built |
 | `number_counters` | The next audit, offer and expense number | series, year, last | Built |
+| `findings` | A finding followed until the portal shows it as closed | number (`FD-NNNN`), audit_id, reference (unique for the audit), title, severity, raised_on, due_on, status (Open / Submitted / Closed), closed_on, updated_by | Built |
+| `payables` | What is owed to an auditor for an audit (section 4.12) | number (`PY-NNNN`), audit_id, auditor_id, fee, expenses, tax_deducted, raised_on, status (Raised / Approved / Paid), approved_by, approved_at, paid_by, paid_on, mode, reference | Built |
+| `removed_audits` | Which proformas had an audit that retention removed, so that it is not opened again | proforma_id, number, removed_at | Built |
 | `audit_date_proposal` | Dates offered to the client of an announced audit | audit_id, proposed_dates, confirmed_date, confirmed_at | Planned |
 | `audit_history` | Each step in the life of an audit, including reschedules and cancellations. Never holds a date | audit_id, kind (ReadyToSchedule / Scheduled / Rescheduled / Reassigned / InProgress / FieldworkDone / UnderReview / Returned / ReviewApproved / SubmittedOnPortal / ReportReleased / Cancelled), detail, requested_by, charge, at | Built |
 | `portal_records` | The audit's record and progress on the scheme portal, and the release of its report, one for each audit | audit_id, reference, link, current stage, last_update_on, submission and publication dates, stored report file, release method (secure link / portal notice), hash and expiry of the client link, updated_by, created_at, updated_at | Built |
@@ -329,44 +345,54 @@ Rules in the code:
 - The client link is a random token. Only its SHA-256 is stored, it works for 14 days, and a new link ends the earlier one. Each opening of the stored report by staff is logged.
 - An audit is late when it is after fieldwork, not released, and its last portal update is older than the scheme's `late_after_days`.
 - Sales see the portal record, its reference and the details of the submission only after release. An auditor sees only the records of their own audits. Finance has no right to them.
+- Findings are added by the auditor of the audit or Operations once the report is released, with a severity of the scheme and a due date not before the report. The first one makes the audit FindingsOpen. The status is copied from the portal by hand; a closed finding can be opened again until the audit is closed. Overdue is worked out from the due date and is not stored.
+- Operations close an audit whose report is released and whose findings, if any, are all closed. It is final. Closing several findings at once and reminders are for Operations.
+- A portal record keeps the stages it started with when the scheme's stages are changed later.
 - Rotation and overlapping days count audits that are in progress or done, not only those still scheduled.
 - Rights need scope All. `scheduling.update` sets dates, `offers.create` offers and assigns, `offers.update` reminds, withdraws and removes. Admin holds only the read rights. The Allocation and Offers screens need `offers.read`, which Sales, Finance and the Reviewer do not hold.
 
-Still to do here: the client's date confirmation link, notifications for offers and replies, expiry on a timer, billing the charge of a reschedule or cancellation, the payable raised when fieldwork ends, a selfie at check-in, emailing the client link and portal reminders (a reminder is only logged), late reminders on a timer, closing the audit (it comes with findings), and a separate database role for the restricted tables.
+Still to do here: the client's date confirmation link, notifications for offers and replies, expiry on a timer, billing the charge of a reschedule or cancellation, a selfie at check-in, emailing the client link and portal reminders (a reminder is only logged), late reminders on a timer, sending reminders about findings, and a separate database role for the restricted tables.
 
 ### 4.11 `portals`: schemes and tracking
 
-The scheme catalogue is built as a table `schemes`, filled by the seed: code, names, portal name and address, and `review_required` (on for SMETA and Higg FEM, off for SLCP), `stages` (the portal stages in order), `late_after_days` (5 for SMETA, 7 for the others) and `stores_report` (on for SMETA only). The progress of each audit is kept in `scheduling` (section 4.10). The rest is planned.
+The scheme catalogue is one table, `schemes` (schema `portals`), filled by the seed with SMETA, Higg FEM and SLCP. Admin (`schemes.manage`) add and change schemes on the screen *Schemes and portals*. The progress of each audit and its findings are kept in `scheduling` (section 4.10).
 
 | Entity | Purpose | Key fields | Status |
 |---|---|---|---|
-| `scheme` | An audit standard, set up by Admin | name, portal_name, portal_url, required_qualification, review_required, report_storage_allowed, facility_id_label, late_after_days, status | In part |
-| `scheme_stage` | The portal stages of a scheme, in order | name, order | Built as `schemes.stages` |
-| `scheme_severity` | Finding severities and their default due days | scheme_id, name, default_due_days | Planned |
-| `finding` | A non-conformity tracked to closure | audit_id, portal_reference, title, severity, due_on, status (Open / Submitted / Closed), closed_on | Planned |
+| `schemes` | An audit standard | code, name, portal_name, portal_url, facility_id_label, qualification, review_required, stages (in order, at least two), late_after_days, stores_report, severities (name and usual days to close, most serious first), status, sort_order | Built |
+
+- Audits already on the portal keep their stages. The other settings apply to them at once.
+- A severity taken off a scheme stays on the findings that have it.
 
 Whether findings also hold evidence files and internal review holds checked documents depends on the open question in section 6.
 
 ### 4.12 `payables`: money to auditors
 
-| Entity | Purpose | Key fields | Status |
-|---|---|---|---|
-| `payable` | An amount owed to an auditor for an audit | audit_id, auditor_id, fee, expenses_total, tax_deducted, net, status (Raised / Approved / Paid), approved_by, paid_on, payment_reference | Planned |
-| `expense_claim` | An auditor's expenses for an audit | audit_id, auditor_id, status (Draft / Submitted / Approved / Returned), approved_by | Planned |
-| `expense_item` | One expense | claim_id, kind (Travel / Lodging / Food / Other), amount, incurred_on, kilometres, receipt_file_id | Planned |
+Built inside the Scheduling module as the table `payables` (section 4.10), because it is made from the accepted offer, the visit and the expenses. Expenses are single claims (`expenses`), not grouped.
+
+- A payable is raised for each audit after fieldwork, when a list that needs it is read. The fee is that of the accepted offer, and zero for an employee.
+- Operations (`payables.approve`) approve it once every claim is decided. Approval fixes the expenses, and the audit takes no claims after that. When nothing is owed the payable is settled at once.
+- Finance (`payables.update`) record the payment made at the bank: tax deducted (10% of the fee is suggested), date, mode and reference.
+- An auditor sees their own payables (`payables.read`, scope Own). An employee sees expenses only.
+- The margin of each audit needs `billing.margin.read` (Admin, Finance). It is blank for a client billed in dollars, because no exchange rate is kept.
 
 ### 4.13 `notifications`, `auditlog`, `reporting`
 
 | Entity | Purpose | Key fields | Status |
 |---|---|---|---|
-| `notifications.template` | Wording per event, channel and language | event, channel, language, subject, body | Planned |
+| `administration.message_templates` | The wording of the message for one event | key, event_name, sent_to, date_rule (Internal / NoDate / AnnouncedOnly / WindowOnly), channels (In-app, Email, WhatsApp), subject, body, enabled, updated_at | Built; nothing is sent yet |
 | `notifications.notification` | An item in a user's in-app inbox | user_id, event, title, link, read_at | Planned |
 | `notifications.outbound_message` | An email or WhatsApp message and its delivery | event, channel, audience (Client / Sales / Auditor…), recipient 👁, status, attempts, sent_at, blocked_reason | Planned |
 | `notifications.device_registration` | A phone that receives push messages | user_id, platform, push_token | Later |
-| `auditlog.audit_entry` | Append-only log of every change | actor_id, action, entity, entity_id, before, after (PII masked, secret dates redacted), ip, occurred_at, previous_hash, hash | Planned |
-| `auditlog.file_access` | Every view or download of a protected file | file_id, user_id, reason, occurred_at | Planned |
+| `shared.audit_entries` | Log of every change, reveal and file view. Rows are only added | number, actor_id, action, entity_type, entity_id, entity_name, detail, reason, ip_address, occurred_at, previous_hash, hash | Built; without before and after values |
+| `auditlog.file_access` | Every view or download of a protected file | | Built as entries in `shared.audit_entries` |
 | `<module>.outbox_message` | Integration events waiting to be published | type, payload, occurred_at, processed_at | Planned |
-| `reporting.*` | Read models for dashboards, rebuilt from events | | Planned |
+| `reporting.*` | Read models for dashboards, rebuilt from events | | Not needed so far: reports are worked out from the lists of each module |
+
+- Each log entry holds a fingerprint (SHA-256) of itself and of the entry before it. *Check the log* reads the whole chain and names the first entry that does not fit. Someone with full access to the database could still rebuild the chain, so a copy outside it is needed for stronger proof.
+- Retention removes the oldest entries only, so the chain may start later than number 1.
+- Sign-ins and account changes come from `identity.security_events`. The screen shows both lists together, for the dates chosen and at most 2,000 entries; the check covers `audit_entries` only.
+- A template may use only the fields its date rule allows, in the subject as well as the body.
 
 ---
 

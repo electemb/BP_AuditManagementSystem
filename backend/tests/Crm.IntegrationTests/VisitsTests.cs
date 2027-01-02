@@ -202,7 +202,7 @@ public class VisitsTests(CrmApiFactory factory)
 
     /// <summary>An audit that is paid for, dated, and accepted by a new employed auditor.</summary>
     internal static async Task<(Guid AuditId, HttpClient Auditor, AuditorResponse Record)> BookedAsync(
-        CrmApiFactory factory, string reference, SetDatesRequest dates)
+        CrmApiFactory factory, string reference, SetDatesRequest dates, AuditorRequest? auditorRequest = null)
     {
         var (admin, _) = await factory.SignedInAsync(RoleNames.Admin);
         var (sales, _) = await factory.SignedInAsync(RoleNames.Sales);
@@ -231,8 +231,13 @@ public class VisitsTests(CrmApiFactory factory)
         }
 
         Assert.NotNull(auditId);
-        var (request, record) = await NewAuditorAsync(operations);
+        var (request, record) = await NewAuditorAsync(operations, auditorRequest);
         var auditor = await AuditorsTests.AcceptConductAsync(factory, request);
+        if (request.Employment != "FullTime")
+        {
+            (await operations.PostAsJsonAsync($"{Api}/auditors/{record.Id}/availability", new AvailabilityRequest("Available", null, Today, Today.AddDays(30)))).EnsureSuccessStatusCode();
+        }
+
         (await operations.PutAsJsonAsync($"{Allocation}/{auditId}/dates", dates)).EnsureSuccessStatusCode();
         var offer = await (await operations.PostAsJsonAsync($"{Allocation}/{auditId}/offers", new SendOfferRequest(record.Id, null, 48, InApp, null)))
             .ReadAsync<OfferLine>();
@@ -240,13 +245,13 @@ public class VisitsTests(CrmApiFactory factory)
         return (auditId.Value, auditor, record);
     }
 
-    private static async Task<(AuditorRequest Request, AuditorResponse Record)> NewAuditorAsync(HttpClient operations)
+    private static async Task<(AuditorRequest Request, AuditorResponse Record)> NewAuditorAsync(HttpClient operations, AuditorRequest? given = null)
     {
-        var request = AuditorsTests.Internal();
+        var request = given ?? AuditorsTests.Internal();
         return (request, await (await operations.PostAsync($"{Api}/auditors", AuditorsTests.Form(request))).ReadAsync<AuditorResponse>());
     }
 
-    private static MultipartFormDataContent Claim(
+    internal static MultipartFormDataContent Claim(
         Guid auditId, string type, decimal amount, string? fileName, DateOnly? on = null, string? from = null, string? to = null, string? km = null)
     {
         var form = new MultipartFormDataContent

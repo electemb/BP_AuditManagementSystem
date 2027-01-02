@@ -21,9 +21,11 @@ public sealed class PortalsDbContext(DbContextOptions<PortalsDbContext> options)
             scheme.HasIndex(s => s.Code).IsUnique();
             scheme.Property(s => s.Name).HasMaxLength(Scheme.NameMaxLength);
             scheme.Property(s => s.PortalName).HasMaxLength(Scheme.NameMaxLength);
-            scheme.Property(s => s.PortalUrl).HasMaxLength(300);
+            scheme.Property(s => s.PortalUrl).HasMaxLength(Scheme.UrlMaxLength);
             scheme.Property(s => s.FacilityIdLabel).HasMaxLength(Scheme.NameMaxLength);
+            scheme.Property(s => s.Qualification).HasMaxLength(Scheme.QualificationMaxLength);
             scheme.Property(s => s.LateAfterDays).HasDefaultValue(7);
+            scheme.OwnsMany(s => s.Severities, severity => severity.ToJson());
             scheme.Property(s => s.Status).HasConversion<string>().HasMaxLength(10);
         });
     }

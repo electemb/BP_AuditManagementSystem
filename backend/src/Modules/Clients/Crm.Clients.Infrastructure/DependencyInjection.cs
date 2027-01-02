@@ -29,6 +29,10 @@ public static class DependencyInjection
         services.AddScoped<IQuotationRepository, QuotationRepository>();
         services.AddScoped<IAgreementRepository, AgreementRepository>();
         services.AddScoped<IBillingRepository, BillingRepository>();
+        services.AddScoped<IPrivacyRepository, PrivacyRepository>();
+        services.AddScoped<Crm.SharedKernel.Retention.IRetentionTask, KycRetention>();
+        services.AddScoped<Crm.SharedKernel.Retention.IRetentionTask, LeadRetention>();
+        services.AddScoped<Crm.SharedKernel.Retention.IRetentionTask, ConsentRetention>();
         return services;
     }
 

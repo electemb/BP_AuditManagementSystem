@@ -146,12 +146,14 @@ public sealed record MyAuditLine(
 
 /// <summary>Everything a signed-in auditor has been offered and has booked.</summary>
 /// <param name="Booked">Audits still to visit, and the one the auditor is at.</param>
-/// <param name="ToComplete">Audits after fieldwork, latest first.</param>
+/// <param name="ToComplete">Audits after fieldwork that are not closed, latest first.</param>
+/// <param name="Closed">Audits that are closed, latest first.</param>
 /// <param name="CheckInRadiusMetres">A check-in further than this from the facility pin is flagged.</param>
 public sealed record MyWorkResponse(
     IReadOnlyList<MyOfferLine> Offers,
     IReadOnlyList<MyAuditLine> Booked,
     IReadOnlyList<MyAuditLine> ToComplete,
+    IReadOnlyList<MyAuditLine> Closed,
     bool External,
     bool ConductAccepted,
     string BaseCity,

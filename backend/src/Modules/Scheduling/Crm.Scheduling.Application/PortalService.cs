@@ -2,7 +2,6 @@ using System.Buffers.Text;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-using Crm.Auditors.Contracts;
 using Crm.Identity.Contracts;
 using Crm.Portals.Contracts;
 using Crm.Scheduling.Application.Abstractions;
@@ -27,7 +26,8 @@ public sealed class PortalService(
     ISchedulingUnitOfWork unitOfWork,
     SchedulingReader reader,
     SchedulingAccess access,
-    IAuditorRoster roster,
+    PortalGate gate,
+    IFindingRepository findings,
     IFileStore files,
     IValidator<ReleaseReportRequest> releaseValidator,
     IAuditTrail audit)
@@ -318,7 +318,11 @@ public sealed class PortalService(
         var names = await reader.NamesAsync([found], [], cancellationToken);
         return new ClientReportResponse(
             names.Scheme(found), names.Facility(found), names.SchemeOf(found)?.PortalName ?? found.SchemeCode, record.Reference,
-            record.PublishedOn!.Value, record.ReportFileName!, record.ReportLinkExpiresAt!.Value);
+            record.PublishedOn!.Value, record.ReportFileName!, record.ReportLinkExpiresAt!.Value,
+            [
+                .. (await findings.ListForAuditAsync(found.Id, cancellationToken)).OrderBy(f => f.DueOn)
+                    .Select(f => new ClientFinding(f.Title, f.Severity, f.DueOn, f.Status.ToString(), f.IsOverdue(access.Today))),
+            ]);
     }
 
     public async Task<Result<StoredFileContent>> OpenForClientAsync(string token, CancellationToken cancellationToken)
@@ -365,35 +369,25 @@ public sealed class PortalService(
     /// <param name="Mine">They are its auditor.</param>
     private sealed record Reading(Audit Audit, PortalRecord? Record, SchemeSummary? Scheme, bool ReviewNeeded, bool ReviewApproved, bool Office, bool Mine)
     {
-        public IReadOnlyList<string> Stages => Scheme?.Stages ?? [];
+        public IReadOnlyList<string> Stages => Record?.Stages ?? Scheme?.Stages ?? [];
 
         public bool Works => Office || Mine;
 
         /// <summary>While a Reviewer has the audit, and after it, the auditor asks Operations to correct the reference.</summary>
-        public bool EditsReference => Office ? Audit.IsAfterFieldwork : Mine && Audit.AwaitsSubmission;
+        public bool EditsReference => Office ? Audit.IsAfterFieldwork && Audit.Status != AuditStatus.Closed : Mine && Audit.AwaitsSubmission;
 
         public bool ReadyToSubmit => Works && Audit.CanSubmitOnPortal(ReviewNeeded, ReviewApproved);
     }
 
     private async Task<Result<Reading>> LoadAsync(Guid auditId, CancellationToken cancellationToken)
     {
-        if (await audits.FindAsync(auditId, cancellationToken) is not { } found)
+        var opened = await gate.OpenAsync(auditId, cancellationToken);
+        if (opened.IsFailure)
         {
-            return SchedulingErrors.AuditNotFound;
+            return opened.Error!;
         }
 
-        // Someone in the office can be an auditor as well, so this is asked of everyone.
-        var mine = found.AuditorId is { } auditorId && (await roster.FindByUserAsync(access.UserId, cancellationToken))?.Id == auditorId;
-        if (!mine)
-        {
-            var view = await access.PortalViewAsync(cancellationToken);
-            if (!view.Sees(found))
-            {
-                // Someone else's audit does not exist for an auditor.
-                return view == PortalView.None ? SchedulingErrors.AuditNotFound : SchedulingErrors.NotReleased;
-            }
-        }
-
+        var (found, mine) = opened.Value;
         var names = await reader.NamesAsync([found], [], cancellationToken);
         return new Reading(
             found,
@@ -436,7 +430,7 @@ public sealed class PortalService(
             found.Id, found.Number, names.Company(found), names.Facility(found), names.Scheme(found),
             found.AuditorId is { } id ? names.Auditor(id).Name : string.Empty, found.Status.ToString(),
             scheme?.PortalName ?? found.SchemeCode, scheme?.PortalUrl ?? string.Empty, record?.Reference, record?.Link,
-            scheme?.Stages ?? [], record?.Stage, record?.LastUpdateOn, LateDays(found, record, scheme) is not null, record?.SubmittedOn, record?.PublishedOn);
+            record?.Stages ?? scheme?.Stages ?? [], record?.Stage, record?.LastUpdateOn, LateDays(found, record, scheme) is not null, record?.SubmittedOn, record?.PublishedOn);
     }
 
     private async ValueTask<AuditPortalDetail> ToDetailAsync(Reading reading, CancellationToken cancellationToken)

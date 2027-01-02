@@ -69,6 +69,30 @@ internal static class SchedulingErrors
 
     public static readonly Error ReportLinkExpired = Error.Conflict("report_links.expired", "This link has expired.");
 
+    public static readonly Error FindingNotFound = Error.NotFound("findings.not_found", "This finding no longer exists.");
+
+    public static readonly Error NotForFindings = Error.Conflict(
+        "findings.not_open", "Findings are kept from the release of the report until the audit is closed.");
+
+    public static readonly Error FindingMoved = Error.Conflict("findings.moved", "The status of this finding has already changed. Open the audit again.");
+
+    public static readonly Error FindingsStillOpen = Error.Conflict("findings.still_open", "Findings are still open, so the audit cannot be closed.");
+
+    public static readonly Error NotReadyToClose = Error.Conflict("audits.not_released", "An audit is closed once, after its report is released.");
+
+    public static readonly Error NotAnExternalAuditor = Error.Forbidden("payables.external_only", "This page is for auditors who are paid a fee.");
+
+    public static readonly Error PayableNotFound = Error.NotFound("payables.not_found", "This payable no longer exists.");
+
+    public static readonly Error ClaimsWaiting = Error.Conflict(
+        "payables.claims_waiting", "An expense of this audit is waiting for a decision. Approve or reject it first.");
+
+    public static readonly Error PayableDecided = Error.Conflict("payables.decided", "This payable is already approved.");
+
+    public static readonly Error PayableNotApproved = Error.Conflict("payables.not_approved", "Only an approved payable that is not paid yet can be paid.");
+
+    public static readonly Error PayableChanged = Error.Conflict("payables.changed", "Someone else changed this payable. Open it again.");
+
     public static readonly Error ReviewNotNeeded = Error.Conflict("reviews.not_needed", "This scheme does not need an internal review.");
 
     public static readonly Error NoPortalReference = Error.Conflict("reviews.no_reference", "Add the portal reference first.");

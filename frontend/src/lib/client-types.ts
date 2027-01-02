@@ -78,6 +78,9 @@ export type CompanyListItem = {
 
 export type Contact = { id: string; fullName: string; role: string | null; phone: string; email: string };
 
+/** A KYC document that has expired or soon will. */
+export type ExpiringKyc = { id: string; companyId: string; companyName: string; type: string; expiresOn: string };
+
 export type KycDocument = {
   id: string;
   type: string;
@@ -102,7 +105,13 @@ export type Company = Omit<CompanyListItem, "facilityCount" | "kycExpiring"> & {
 
 export type ConsentPurpose = "AuditServices" | "ShareReportWithBrand" | "Marketing";
 
-export type Consent = { id: string; purpose: ConsentPurpose; subjectName: string; channel: string; noticeVersion: string; grantedAt: string };
+export type Consent = { id: string; purpose: ConsentPurpose; subjectName: string; channel: string; noticeVersion: string; grantedAt: string; withdrawnAt: string | null };
+
+export const CONSENT_LABELS: Record<ConsentPurpose, string> = {
+  AuditServices: "Audit services",
+  ShareReportWithBrand: "Share report with brand",
+  Marketing: "Marketing",
+};
 
 export type EnrollmentStatus = "Draft" | "Submitted" | "UnderResearch" | "OnHold" | "Approved" | "Rejected";
 export type EnrollmentSource = "Lead" | "ExistingClient" | "ClientLink";

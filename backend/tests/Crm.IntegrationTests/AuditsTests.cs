@@ -70,6 +70,8 @@ public class AuditsTests(CrmApiFactory factory)
 
         var moved = await (await operations.PostAsJsonAsync($"{url}/reschedule", move)).ReadAsync<RescheduleResponse>();
         Assert.True(moved.AuditorKept);
+        var onList = (await (await sales.GetAsync(Audits)).ReadAsync<AuditListResponse>()).Items.Single(a => a.AuditId == auditId);
+        Assert.Equal((1, Today), (onList.TimesRescheduled, onList.OpenedOn));
         Assert.Equal(("Scheduled", 1, start), (moved.Audit.Status, moved.Audit.TimesRescheduled, moved.Audit.Date.FirstDay!.Value));
         var step = moved.Audit.History[^1];
         Assert.Equal(("Rescheduled", "Client", 2500m, "Peak season until the 29th"), (step.Kind, step.RequestedBy, step.Charge!.Value, step.Detail));

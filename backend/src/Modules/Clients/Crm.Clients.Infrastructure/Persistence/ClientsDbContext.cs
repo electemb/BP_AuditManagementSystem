@@ -5,6 +5,7 @@ using Crm.Clients.Domain.Companies;
 using Crm.Clients.Domain.Enrollments;
 using Crm.Clients.Domain.Facilities;
 using Crm.Clients.Domain.Leads;
+using Crm.Clients.Domain.Privacy;
 using Crm.Clients.Domain.Research;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,6 +26,10 @@ public sealed class ClientsDbContext(DbContextOptions<ClientsDbContext> options)
     public DbSet<Enrollment> Enrollments => Set<Enrollment>();
 
     public DbSet<ConsentRecord> Consents => Set<ConsentRecord>();
+
+    public DbSet<DataRequest> DataRequests => Set<DataRequest>();
+
+    public DbSet<ConsentLink> ConsentLinks => Set<ConsentLink>();
 
     public DbSet<EnrollmentLink> EnrollmentLinks => Set<EnrollmentLink>();
 
@@ -206,7 +211,31 @@ public sealed class ClientsDbContext(DbContextOptions<ClientsDbContext> options)
             consent.Property(c => c.Channel).HasMaxLength(ConsentRecord.ChannelMaxLength);
             consent.Property(c => c.IpAddress).HasMaxLength(64);
             consent.Property(c => c.UserAgent).HasMaxLength(400);
+            consent.Property(c => c.WithdrawalNote).HasMaxLength(ConsentRecord.NoteMaxLength);
             consent.HasOne<Company>().WithMany().HasForeignKey(c => c.CompanyId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<DataRequest>(request =>
+        {
+            request.ToTable("data_requests");
+            request.Property(r => r.Id).ValueGeneratedNever();
+            request.Property(r => r.Number).HasMaxLength(DataRequest.NumberMaxLength);
+            request.Property(r => r.Type).HasConversion<string>().HasMaxLength(20);
+            request.Property(r => r.PersonName).HasMaxLength(DataRequest.PersonMaxLength);
+            request.Property(r => r.Details).HasMaxLength(DataRequest.TextMaxLength);
+            request.Property(r => r.Outcome).HasMaxLength(DataRequest.TextMaxLength);
+            request.HasIndex(r => r.Number).IsUnique();
+            request.HasOne<Company>().WithMany().HasForeignKey(r => r.CompanyId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ConsentLink>(link =>
+        {
+            link.ToTable("consent_links");
+            link.Property(l => l.Id).ValueGeneratedNever();
+            link.Property(l => l.TokenHash).HasMaxLength(64);
+            link.Property(l => l.SubjectName).HasMaxLength(ConsentRecord.NameMaxLength);
+            link.HasIndex(l => l.TokenHash).IsUnique();
+            link.HasOne<Company>().WithMany().HasForeignKey(l => l.CompanyId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<EnrollmentLink>(link =>

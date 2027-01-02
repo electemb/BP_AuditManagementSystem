@@ -43,6 +43,8 @@ public sealed class AuditService(
         await intake.RefreshAsync(cancellationToken);
         var all = await audits.ListAsync(null, cancellationToken);
         var items = await reader.ToItemsAsync(all, rights, cancellationToken);
+        var moved = await audits.CountReschedulesAsync(cancellationToken);
+        items = [.. items.Select(i => i with { TimesRescheduled = moved.GetValueOrDefault(i.AuditId) })];
         var view = await access.PortalViewAsync(cancellationToken);
         if (view != PortalView.None)
         {

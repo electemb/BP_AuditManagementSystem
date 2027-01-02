@@ -207,6 +207,32 @@ public sealed class ReleaseReportRequestValidator : AbstractValidator<ReleaseRep
     }
 }
 
+public sealed class FindingRequestValidator : AbstractValidator<FindingRequest>
+{
+    public FindingRequestValidator()
+    {
+        RuleFor(x => x.Reference).NotEmpty().WithMessage("Enter the portal reference.").MaximumLength(Finding.ReferenceMaxLength);
+        RuleFor(x => x.Title).NotEmpty().WithMessage("Enter a short title.")
+            .MaximumLength(Finding.TitleMaxLength).WithMessage($"Keep the title to {Finding.TitleMaxLength} characters.");
+        RuleFor(x => x.Severity).NotEmpty().WithMessage("Choose the severity.");
+        RuleFor(x => x.DueOn).NotNull().WithMessage("Choose the due date.");
+    }
+}
+
+public sealed class FindingStatusRequestValidator : AbstractValidator<FindingStatusRequest>
+{
+    public FindingStatusRequestValidator() => RuleFor(x => x.Status).Must(Rules.IsName<FindingStatus>).WithMessage("Choose the status.");
+}
+
+public sealed class FindingIdsRequestValidator : AbstractValidator<FindingIdsRequest>
+{
+    public const int MaxIds = 200;
+
+    public FindingIdsRequestValidator() =>
+        RuleFor(x => x.Ids).NotEmpty().WithMessage("Choose at least one finding.")
+            .Must(ids => ids is null || ids.Count <= MaxIds).WithMessage($"Choose {MaxIds} findings at most.");
+}
+
 public sealed class SendReviewRequestValidator : AbstractValidator<SendReviewRequest>
 {
     public SendReviewRequestValidator()
@@ -219,4 +245,22 @@ public sealed class SendReviewRequestValidator : AbstractValidator<SendReviewReq
 public sealed class ApproveReviewRequestValidator : AbstractValidator<ApproveReviewRequest>
 {
     public ApproveReviewRequestValidator() => RuleFor(x => x.Comments).MaximumLength(AuditEvent.DetailMaxLength);
+}
+
+public sealed class PayableIdsRequestValidator : AbstractValidator<PayableIdsRequest>
+{
+    public PayableIdsRequestValidator() =>
+        RuleFor(x => x.Ids).Must(ids => ids is { Count: > 0 and <= 500 }).WithMessage("Choose the payables to approve.");
+}
+
+public sealed class RecordPayoutRequestValidator : AbstractValidator<RecordPayoutRequest>
+{
+    public RecordPayoutRequestValidator()
+    {
+        RuleFor(x => x.TaxDeducted).GreaterThanOrEqualTo(0).WithMessage("The tax cannot be less than zero.")
+            .PrecisionScale(12, 2, true).WithMessage("Use at most two decimals.");
+        RuleFor(x => x.PaidOn).NotNull().WithMessage("Enter the date.");
+        RuleFor(x => x.Mode).Must(mode => Enum.GetNames<PayoutMode>().Contains(mode)).WithMessage("Choose how it was paid.");
+        RuleFor(x => x.Reference).NotEmpty().WithMessage("Enter the UTR or reference.").MaximumLength(Payable.ReferenceMaxLength);
+    }
 }

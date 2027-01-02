@@ -213,7 +213,7 @@ public class PortalTests(CrmApiFactory factory)
             $"UPDATE portals.schemes SET review_required = {reviewRequired}, stores_report = {storesReport} WHERE code = 'SMETA'");
     }
 
-    private static MultipartFormDataContent Release(string method, DateOnly? publishedOn, string? fileName = null)
+    internal static MultipartFormDataContent Release(string method, DateOnly? publishedOn, string? fileName = null)
     {
         var form = new MultipartFormDataContent { { new StringContent(method), "method" } };
         if (publishedOn is { } day)

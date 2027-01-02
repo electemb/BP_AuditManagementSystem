@@ -15,6 +15,16 @@ internal sealed class NumberCounter
     public int LastNumber { get; set; }
 }
 
+/// <summary>An audit that was removed when its time was up. Its proforma must not open a new one.</summary>
+internal sealed class RemovedAudit
+{
+    public Guid ProformaId { get; set; }
+
+    public string Number { get; set; } = string.Empty;
+
+    public DateTimeOffset RemovedAt { get; set; }
+}
+
 /// <summary>Audits, their dates and offers. No other module reads these tables.</summary>
 public sealed class SchedulingDbContext(DbContextOptions<SchedulingDbContext> options) : DbContext(options), ISchedulingUnitOfWork
 {
@@ -33,9 +43,15 @@ public sealed class SchedulingDbContext(DbContextOptions<SchedulingDbContext> op
 
     public DbSet<PortalRecord> PortalRecords => Set<PortalRecord>();
 
+    public DbSet<Finding> Findings => Set<Finding>();
+
+    public DbSet<Payable> Payables => Set<Payable>();
+
     public DbSet<AuditReview> Reviews => Set<AuditReview>();
 
     public DbSet<AllocationSettings> Settings => Set<AllocationSettings>();
+
+    internal DbSet<RemovedAudit> RemovedAudits => Set<RemovedAudit>();
 
     internal DbSet<NumberCounter> Counters => Set<NumberCounter>();
 
@@ -76,6 +92,7 @@ public sealed class SchedulingDbContext(DbContextOptions<SchedulingDbContext> op
             audit.Ignore(a => a.AwaitsSubmission);
             audit.Ignore(a => a.IsAfterFieldwork);
             audit.Ignore(a => a.IsReleased);
+            audit.Ignore(a => a.CanClose);
             audit.HasIndex(a => a.Number).IsUnique();
             audit.HasIndex(a => a.ProformaId).IsUnique();
             audit.HasIndex(a => a.Status);
@@ -189,6 +206,42 @@ public sealed class SchedulingDbContext(DbContextOptions<SchedulingDbContext> op
             step.Property(s => s.Name).HasMaxLength(PortalStep.NameMaxLength);
         });
 
+        modelBuilder.Entity<Finding>(finding =>
+        {
+            finding.ToTable("findings");
+            finding.Property(f => f.Id).ValueGeneratedNever();
+            finding.Property(f => f.Number).HasMaxLength(Finding.NumberMaxLength);
+            finding.Property(f => f.Reference).HasMaxLength(Finding.ReferenceMaxLength);
+            finding.Property(f => f.Title).HasMaxLength(Finding.TitleMaxLength);
+            finding.Property(f => f.Severity).HasMaxLength(Finding.SeverityMaxLength);
+
+            // Two people can move the same finding at the same moment. Only the first move is kept.
+            finding.Property(f => f.Status).HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
+            finding.HasIndex(f => f.Number).IsUnique();
+            finding.HasIndex(f => new { f.AuditId, f.Reference }).IsUnique();
+            finding.HasIndex(f => f.DueOn);
+            finding.HasOne<Audit>().WithMany().HasForeignKey(f => f.AuditId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Payable>(payable =>
+        {
+            payable.ToTable("payables");
+            payable.Property(p => p.Id).ValueGeneratedNever();
+            payable.Property(p => p.Number).HasMaxLength(Payable.NumberMaxLength);
+            payable.Property(p => p.Fee).HasPrecision(12, 2);
+            payable.Property(p => p.Expenses).HasPrecision(12, 2);
+            payable.Property(p => p.TaxDeducted).HasPrecision(12, 2);
+            payable.Property(p => p.Status).HasConversion<string>().HasMaxLength(20);
+            payable.Property(p => p.Mode).HasConversion<string>().HasMaxLength(20);
+            payable.Property(p => p.Reference).HasMaxLength(Payable.ReferenceMaxLength);
+            payable.Property(p => p.Version).IsConcurrencyToken();
+            payable.Ignore(p => p.SuggestedTax);
+            payable.HasIndex(p => p.Number).IsUnique();
+            payable.HasIndex(p => p.AuditId).IsUnique();
+            payable.HasIndex(p => p.AuditorId);
+            payable.HasOne<Audit>().WithMany().HasForeignKey(p => p.AuditId).OnDelete(DeleteBehavior.Restrict);
+        });
+
         modelBuilder.Entity<AuditReview>(review =>
         {
             review.ToTable("internal_reviews");
@@ -209,6 +262,14 @@ public sealed class SchedulingDbContext(DbContextOptions<SchedulingDbContext> op
             settings.ToTable("allocation_settings");
             settings.Property(s => s.Id).ValueGeneratedNever();
             settings.Property(s => s.CheckInRadiusMetres).HasDefaultValue(AllocationSettings.DefaultCheckInRadiusMetres);
+        });
+
+        modelBuilder.Entity<RemovedAudit>(removed =>
+        {
+            removed.ToTable("removed_audits");
+            removed.HasKey(r => r.ProformaId);
+            removed.Property(r => r.ProformaId).ValueGeneratedNever();
+            removed.Property(r => r.Number).HasMaxLength(Audit.NumberMaxLength);
         });
 
         modelBuilder.Entity<NumberCounter>(counter =>

@@ -37,8 +37,13 @@ internal sealed class AuditRepository(SchedulingDbContext db) : IAuditRepository
     public async Task<IReadOnlyList<AuditEvent>> ListHistoryAsync(Guid auditId, CancellationToken cancellationToken) =>
         await db.Set<AuditEvent>().AsNoTracking().Where(e => e.AuditId == auditId).OrderBy(e => e.At).ThenBy(e => e.Id).ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyDictionary<Guid, int>> CountReschedulesAsync(CancellationToken cancellationToken) =>
+        await db.Set<AuditEvent>().Where(e => e.Kind == AuditEventKind.Rescheduled)
+            .GroupBy(e => e.AuditId).Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.Key, g => g.Count, cancellationToken);
+
     public async Task<IReadOnlySet<Guid>> ListProformaIdsAsync(CancellationToken cancellationToken) =>
-        (await db.Audits.AsNoTracking().Select(a => a.ProformaId).ToListAsync(cancellationToken)).ToHashSet();
+        (await db.Audits.Select(a => a.ProformaId).Union(db.RemovedAudits.Select(r => r.ProformaId)).ToListAsync(cancellationToken)).ToHashSet();
 
     public async Task<int> NextNumberAsync(string series, int year, CancellationToken cancellationToken)
     {
@@ -139,4 +144,44 @@ internal sealed class PortalRepository(SchedulingDbContext db) : IPortalReposito
 
     public async Task<IReadOnlyList<PortalRecord>> ListAsync(CancellationToken cancellationToken) =>
         await db.PortalRecords.AsNoTracking().ToListAsync(cancellationToken);
+}
+
+internal sealed class FindingRepository(SchedulingDbContext db) : IFindingRepository
+{
+    private IQueryable<Finding> ByDueDate => db.Findings.AsNoTracking().OrderBy(f => f.DueOn).ThenBy(f => f.Number);
+
+    public void Add(Finding finding) => db.Findings.Add(finding);
+
+    public Task<Finding?> FindAsync(Guid id, CancellationToken cancellationToken) => db.Findings.SingleOrDefaultAsync(f => f.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<Finding>> FindManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        await db.Findings.Where(f => ids.Contains(f.Id)).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Finding>> ListAsync(CancellationToken cancellationToken) => await ByDueDate.ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Finding>> ListForAuditAsync(Guid auditId, CancellationToken cancellationToken) =>
+        await ByDueDate.Where(f => f.AuditId == auditId).ToListAsync(cancellationToken);
+}
+
+internal sealed class PayableRepository(SchedulingDbContext db) : IPayableRepository
+{
+    private IQueryable<Payable> Newest => db.Payables.AsNoTracking().OrderByDescending(p => p.RaisedOn).ThenByDescending(p => p.Number);
+
+    public void Add(Payable payable) => db.Payables.Add(payable);
+
+    public Task<Payable?> FindAsync(Guid id, CancellationToken cancellationToken) => db.Payables.SingleOrDefaultAsync(p => p.Id == id, cancellationToken);
+
+    public Task<Payable?> FindForAuditAsync(Guid auditId, CancellationToken cancellationToken) =>
+        db.Payables.SingleOrDefaultAsync(p => p.AuditId == auditId, cancellationToken);
+
+    public async Task<IReadOnlyList<Payable>> FindManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        await db.Payables.Where(p => ids.Contains(p.Id)).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Payable>> ListAsync(CancellationToken cancellationToken) => await Newest.ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Payable>> ListForAuditorAsync(Guid auditorId, CancellationToken cancellationToken) =>
+        await Newest.Where(p => p.AuditorId == auditorId).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlySet<Guid>> ListAuditIdsAsync(CancellationToken cancellationToken) =>
+        await db.Payables.Select(p => p.AuditId).ToHashSetAsync(cancellationToken);
 }

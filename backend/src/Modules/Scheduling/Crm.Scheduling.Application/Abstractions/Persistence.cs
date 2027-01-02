@@ -36,6 +36,9 @@ public interface IAuditRepository
     /// <summary>What has happened to one audit, oldest first. Read-only.</summary>
     Task<IReadOnlyList<AuditEvent>> ListHistoryAsync(Guid auditId, CancellationToken cancellationToken);
 
+    /// <summary>How often each audit was rescheduled. Audits that never were are left out.</summary>
+    Task<IReadOnlyDictionary<Guid, int>> CountReschedulesAsync(CancellationToken cancellationToken);
+
     /// <summary>The proformas that already have an audit.</summary>
     Task<IReadOnlySet<Guid>> ListProformaIdsAsync(CancellationToken cancellationToken);
 
@@ -112,6 +115,45 @@ public interface IPortalRepository
 
     /// <summary>Every portal record, without the stages it reached. Read-only.</summary>
     Task<IReadOnlyList<PortalRecord>> ListAsync(CancellationToken cancellationToken);
+}
+
+public interface IFindingRepository
+{
+    void Add(Finding finding);
+
+    Task<Finding?> FindAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>The given findings, tracked.</summary>
+    Task<IReadOnlyList<Finding>> FindManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
+    /// <summary>Every finding, first due first. Read-only.</summary>
+    Task<IReadOnlyList<Finding>> ListAsync(CancellationToken cancellationToken);
+
+    /// <summary>The findings of one audit, first due first. Read-only.</summary>
+    Task<IReadOnlyList<Finding>> ListForAuditAsync(Guid auditId, CancellationToken cancellationToken);
+}
+
+/// <summary>What auditors are owed. There is at most one for an audit.</summary>
+public interface IPayableRepository
+{
+    void Add(Payable payable);
+
+    Task<Payable?> FindAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>The payable of one audit, tracked. Null until it is raised.</summary>
+    Task<Payable?> FindForAuditAsync(Guid auditId, CancellationToken cancellationToken);
+
+    /// <summary>The given payables, tracked.</summary>
+    Task<IReadOnlyList<Payable>> FindManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
+    /// <summary>Every payable, newest first. Read-only.</summary>
+    Task<IReadOnlyList<Payable>> ListAsync(CancellationToken cancellationToken);
+
+    /// <summary>The payables of one auditor, newest first. Read-only.</summary>
+    Task<IReadOnlyList<Payable>> ListForAuditorAsync(Guid auditorId, CancellationToken cancellationToken);
+
+    /// <summary>The audits that already have a payable.</summary>
+    Task<IReadOnlySet<Guid>> ListAuditIdsAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>The internal review of an audit. There is at most one.</summary>

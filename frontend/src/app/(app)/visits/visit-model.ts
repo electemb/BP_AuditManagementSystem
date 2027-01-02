@@ -19,6 +19,8 @@ export const AUDIT_STATUS_LABELS: Record<AuditStatus, string> = {
   Returned: "Returned",
   SubmittedOnPortal: "Submitted on portal",
   ReportReleased: "Report released",
+  FindingsOpen: "Findings open",
+  Closed: "Closed",
   Cancelled: "Cancelled",
 };
 

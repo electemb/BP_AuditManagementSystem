@@ -25,7 +25,7 @@ async function BookedContent() {
     return <Note kind="bad">{work.problem.detail}</Note>;
   }
 
-  const { booked, toComplete, conductAccepted, today, checkInRadiusMetres } = work.data;
+  const { booked, toComplete, closed, conductAccepted, today, checkInRadiusMetres } = work.data;
   return (
     <>
       <PageHead
@@ -87,28 +87,33 @@ async function BookedContent() {
             </Empty>
           </div>
         )}
-        {toComplete.length ? (
-          <Panel title="Needs your update" raw>
-            <div className="li">
-              {toComplete.map((audit) => (
-                <Link key={audit.auditId} href={`/visits/${audit.auditId}`} style={{ flexWrap: "wrap" }}>
-                  <span className="cell" style={{ flex: "1 1 200px" }}>
-                    <b>{audit.facilityName}</b>
-                    <small>
-                      {audit.companyName}, {audit.schemeName}
-                    </small>
-                  </span>
-                  <span className="num nw">{formatDate(audit.firstDay)}</span>
-                  <Pill>{AUDIT_STATUS_LABELS[audit.status]}</Pill>
-                  <Icon name="chevron-right" />
-                </Link>
-              ))}
-            </div>
-          </Panel>
-        ) : null}
+        <AuditLinks title="Needs your update" audits={toComplete} />
+        <AuditLinks title="Closed" audits={closed} />
       </div>
     </>
   );
+}
+
+function AuditLinks({ title, audits }: { title: string; audits: MyWork["toComplete"] }) {
+  return audits.length ? (
+    <Panel title={title} raw>
+      <div className="li">
+        {audits.map((audit) => (
+          <Link key={audit.auditId} href={`/visits/${audit.auditId}`} style={{ flexWrap: "wrap" }}>
+            <span className="cell" style={{ flex: "1 1 200px" }}>
+              <b>{audit.facilityName}</b>
+              <small>
+                {audit.companyName}, {audit.schemeName}
+              </small>
+            </span>
+            <span className="num nw">{formatDate(audit.firstDay)}</span>
+            <Pill>{AUDIT_STATUS_LABELS[audit.status]}</Pill>
+            <Icon name="chevron-right" />
+          </Link>
+        ))}
+      </div>
+    </Panel>
+  ) : null;
 }
 
 export default function BookedPage() {

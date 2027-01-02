@@ -21,7 +21,11 @@ public static class DependencyInjection
         services.AddScoped<MyVisitService>();
         services.AddScoped<ExpenseService>();
         services.AddScoped<ReviewService>();
+        services.AddScoped<PortalGate>();
         services.AddScoped<PortalService>();
+        services.AddScoped<FindingService>();
+        services.AddScoped<PayableIntake>();
+        services.AddScoped<PayableService>();
 
         services.AddValidatorsFromAssemblyContaining<SchedulingAccess>(includeInternalTypes: true);
         return services;

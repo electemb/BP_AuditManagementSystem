@@ -23,6 +23,7 @@ public static class DependencyInjection
         services.AddScoped<IAuditorRepository, AuditorRepository>();
         services.AddScoped<IAuditFirmRepository, AuditFirmRepository>();
         services.AddScoped<IConductRepository, ConductRepository>();
+        services.AddScoped<Crm.SharedKernel.Retention.IRetentionTask, BankDetailsRetention>();
         return services;
     }
 

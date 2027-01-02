@@ -4,9 +4,8 @@ import { useState } from "react";
 import { Cell, Due, Masked, Muted, Tabs } from "@/components/data";
 import { Grid, type GridColumn } from "@/components/grid";
 import { Avatar, Button, DescriptionList, Empty, Icon, LinkButton, Note, PageHead, Panel, Pill } from "@/components/ui";
-import type { ClientOptions, ClientRights, Company, Consent, EnrollmentListItem, KycDocument } from "@/lib/client-types";
+import { CONSENT_LABELS, type ClientOptions, type ClientRights, type Company, type Consent, type EnrollmentListItem, type KycDocument } from "@/lib/client-types";
 import { formatDate, formatDateTime } from "@/lib/format";
-import { CONSENT_LABELS } from "../../enrollments/application-model";
 import { EnrollmentDialogs, type EnrollmentDialog } from "../../enrollments/enrollment-dialogs";
 import { EnrollmentsGrid } from "../../enrollments/enrollments-grid";
 import { FacilitiesGrid } from "../../facilities/facilities-grid";
@@ -108,7 +107,7 @@ const CONSENT_COLUMNS: GridColumn<Consent>[] = [
   { key: "notice", label: "Notice", value: (consent) => consent.noticeVersion },
   { key: "given", label: "Given", value: (consent) => consent.grantedAt, render: (consent) => <span className="num nw">{formatDateTime(consent.grantedAt)}</span> },
   { key: "channel", label: "Channel", value: (consent) => consent.channel },
-  { key: "status", label: "Status", value: () => "Granted", render: () => <Pill>Granted</Pill> },
+  { key: "status", label: "Status", value: (consent) => (consent.withdrawnAt ? "Withdrawn" : "Granted"), render: (consent) => <Pill>{consent.withdrawnAt ? "Withdrawn" : "Granted"}</Pill> },
 ];
 
 function Consents({ consents }: { consents: Consent[] }) {

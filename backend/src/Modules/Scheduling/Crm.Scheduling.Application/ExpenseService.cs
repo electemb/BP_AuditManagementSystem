@@ -19,6 +19,8 @@ public sealed class ExpenseService(
     IAuditRepository audits,
     IVisitRepository visits,
     IExpenseRepository expenses,
+    IPayableRepository payables,
+    PayableIntake intake,
     ISchedulingUnitOfWork unitOfWork,
     SchedulingReader reader,
     SchedulingAccess access,
@@ -52,8 +54,12 @@ public sealed class ExpenseService(
         }
 
         var visited = (await visits.ListForAuditorAsync(me.Id, cancellationToken)).Select(v => v.AuditId).ToHashSet();
+        var settled = (await payables.ListForAuditorAsync(me.Id, cancellationToken))
+            .Where(p => p.Status != PayableStatus.Raised)
+            .Select(p => p.AuditId)
+            .ToHashSet();
         var open = (await audits.ListForAuditorAsync(me.Id, cancellationToken))
-            .Where(a => visited.Contains(a.Id) && a.Schedule is not null)
+            .Where(a => visited.Contains(a.Id) && a.Schedule is not null && a.Status != AuditStatus.Closed && !settled.Contains(a.Id))
             .OrderByDescending(a => a.Schedule!.FirstDay)
             .ToList();
         var names = await reader.NamesAsync(open, [], cancellationToken);
@@ -94,15 +100,29 @@ public sealed class ExpenseService(
             return SchedulingErrors.Field("expenses.future", "spentOn", "Choose today or an earlier date.");
         }
 
-        // Claims are for audits the auditor has arrived at.
+        // Claims are for audits the auditor has arrived at, until they are closed.
         var auditId = request.AuditId!.Value;
         if (await audits.FindAsync(auditId, cancellationToken) is not { } found
             || found.AuditorId != me.Id
+            || found.Status == AuditStatus.Closed
             || await visits.FindForAuditAsync(auditId, cancellationToken) is null)
         {
-            return SchedulingErrors.Field("expenses.audit", "auditId", "Choose one of your audits that you have checked in to.");
+            return SchedulingErrors.Field("expenses.audit", "auditId", "Choose one of your audits that you have checked in to and that is not closed.");
         }
 
+        // What is owed for an audit is fixed when Operations approves it, so later claims cannot be paid.
+        if (found.IsAfterFieldwork)
+        {
+            await intake.RefreshAsync(cancellationToken);
+        }
+
+        var payable = await payables.FindForAuditAsync(auditId, cancellationToken);
+        if (payable is { Status: not PayableStatus.Raised })
+        {
+            return SchedulingErrors.Field("expenses.settled", "auditId", "The payment for this audit is already approved. Ask Operations about expenses that are missing.");
+        }
+
+        payable?.Mark();
         var stored = await files.SaveAsync(receipt.Content, receipt.FileName, receipt.ContentType, cancellationToken);
         var expense = Expense.Submit(
             Expense.NumberFor(await audits.NextNumberAsync(ExpenseSeries, 0, cancellationToken)),
@@ -115,7 +135,11 @@ public sealed class ExpenseService(
             stored.FileName,
             access.Now);
         expenses.Add(expense);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        if (!await unitOfWork.TrySaveNewAsync(cancellationToken))
+        {
+            return SchedulingErrors.ChangedMeanwhile;
+        }
+
         await audit.WriteAsync(
             new AuditRecord(
                 "Create", EntityType, expense.Number, expense.Id,

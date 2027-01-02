@@ -4,8 +4,9 @@ import { useState } from "react";
 import { useToast } from "@/components/overlay";
 import { Button, DescriptionList, Icon, Note, PageHead, Panel, Pill } from "@/components/ui";
 import { formatDate, plural, relativeDay } from "@/lib/format";
-import type { AuditPortal, AuditReview, AuditVisit, ExpenseAuditOption } from "@/lib/scheduling-types";
+import type { AuditFindings, AuditPortal, AuditReview, AuditVisit, ExpenseAuditOption } from "@/lib/scheduling-types";
 import { COMMUNICATION_LABELS } from "../../allocation/allocation-model";
+import { useFindings } from "../../findings/finding-parts";
 import { PortalLink, PortalPanels, usePortal } from "../../portal/portal-parts";
 import { ReviewPanels, useReview } from "../../reviews/review-parts";
 import { AUDIT_STATUS_LABELS, metres, timeOf } from "../visit-model";
@@ -24,10 +25,24 @@ function dateText(audit: AuditVisit): React.ReactNode {
 }
 
 /** One audit with its visit: where and when the auditor arrived and left, and what they claimed. */
-export function AuditVisitScreen({ audit, portal, review, claimAudits }: { audit: AuditVisit; portal: AuditPortal | null; review: AuditReview | null; claimAudits: ExpenseAuditOption[] }) {
+export function AuditVisitScreen({
+  audit,
+  portal,
+  findings,
+  review,
+  claimAudits,
+}: {
+  audit: AuditVisit;
+  portal: AuditPortal | null;
+  /** Null until the report is released. */
+  findings: AuditFindings | null;
+  review: AuditReview | null;
+  claimAudits: ExpenseAuditOption[];
+}) {
   const toast = useToast();
   const office = useOfficeDialogs();
   const tracking = usePortal(portal);
+  const following = useFindings(findings);
   const reviewing = useReview(review);
   const [own, setOwn] = useState<OwnDialog | null>(null);
   const { visit, can } = audit;
@@ -112,6 +127,7 @@ export function AuditVisitScreen({ audit, portal, review, claimAudits }: { audit
               </Button>
             ) : null}
             {tracking.actions}
+            {following.actions}
             {reviewing.actions}
           </>
         }
@@ -140,6 +156,7 @@ export function AuditVisitScreen({ audit, portal, review, claimAudits }: { audit
           />
         </Panel>
 
+        {following.panel}
         {portal?.reference ? <PortalPanels audit={portal} model={tracking} /> : null}
         {review?.review ? <ReviewPanels audit={review} model={reviewing} /> : null}
         <VisitPanels audit={audit} office={office} />
@@ -147,6 +164,7 @@ export function AuditVisitScreen({ audit, portal, review, claimAudits }: { audit
 
       {office.element}
       {tracking.element}
+      {following.element}
       {reviewing.element}
       {own === "in" || own === "out" ? <CheckDialog site={audit} out={own === "out"} radius={audit.radiusMetres} onClose={close} onSaved={saved} /> : null}
       {own === "expense" ? <ExpenseForm audits={claimAudits} auditId={audit.auditId} today={audit.today} onClose={close} onSaved={saved} /> : null}

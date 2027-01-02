@@ -2,6 +2,7 @@ using Crm.Scheduling.Application;
 using Crm.Scheduling.Application.Abstractions;
 using Crm.Scheduling.Infrastructure.Persistence;
 using Crm.Infrastructure.Common;
+using Crm.Portals.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,6 +27,11 @@ public static class DependencyInjection
         services.AddScoped<IExpenseRepository, ExpenseRepository>();
         services.AddScoped<IReviewRepository, ReviewRepository>();
         services.AddScoped<IPortalRepository, PortalRepository>();
+        services.AddScoped<ISchemeUsage, SchemeUsage>();
+        services.AddScoped<IFindingRepository, FindingRepository>();
+        services.AddScoped<IPayableRepository, PayableRepository>();
+        services.AddScoped<Crm.SharedKernel.Retention.IRetentionTask, AuditRetention>();
+        services.AddScoped<Crm.SharedKernel.Retention.IRetentionTask, CheckInRetention>();
         services.AddScoped<IAllocationSettingsRepository, AllocationSettingsRepository>();
         return services;
     }

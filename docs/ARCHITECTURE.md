@@ -104,18 +104,19 @@ flowchart LR
 |---|---|---|
 | `identity` | Users, roles, permissions, 2FA, sessions, client access tokens | NFR-SEC-02/03 |
 | `crm` | Leads, companies, facilities, contacts, KYC documents, activities, follow-ups | FR-LED-*, FR-ENR-02..04, 06, 08 |
-| `consent` | Consent records, notice versions, data subject requests, retention | FR-ENR-05, NFR-PII-* |
+| `consent` | Consent records, notice versions, data subject requests, retention. Consents, their links and data requests are built inside the Clients module (schema `crm`); the retention rules are in `administration` | FR-ENR-05, NFR-PII-* |
 | `enrollment` | Audit request, scheme, scope, lifecycle. Built inside the Clients module (schema `crm`), so one application saves client, facility, consent, KYC and enrollment together | FR-ENR-01, 07 |
 | `research` | Checklist, risk rating, Go / No-go. Built inside the Clients module (schema `crm`), so a decision closes the enrollment and sets the client's risk together | FR-RES-* |
 | `commercial` | Rate cards, business details, quotation revisions, discounts, agreements, client signing link. Built inside the Clients module (schema `crm`), so a quotation reads the enrollment, company and facility directly | FR-QT-* |
 | `billing` | Proforma, payments, credit exceptions, GST invoices, credit notes, ageing. Proformas, payments, credit exceptions, bank accounts, tax invoices, credit notes and ageing are built inside the Clients module (schema `crm`), so signing an agreement and raising its proforma are one transaction | FR-FIN-* |
 | `auditors` | Auditor pool, audit firms, qualifications, availability, conflicts, external terms. Built as its own module (schema `auditors`); it reads companies and schemes through the other modules' contracts | FR-ADR-*, FR-SCH-05 |
-| `scheduling` | Audits, dates, offers, allocation, visits, internal review. Audits, dates, eligibility, offers, visits, expenses, internal review, portal tracking with the release of the report, history, the calendar and the allocation settings are built as their own module (schema `scheduling`); it reads cleared engagements from Clients and the roster from Auditors through their contracts | FR-SCH-*, FR-VIS-*, FR-REV-* |
-| `portals` | Schemes with their portal stages and limits, findings tracker. Portal references, stage history and the report copy are built in `scheduling`, because they move the audit's status | FR-PRT-*, FR-NC-*, FR-CAP-*, FR-REV-06 |
-| `payables` | External auditor fees, auditor expenses, approval, payment status | FR-PAY-*, FR-VIS-05 |
-| `notifications` | Templates, disclosure guard, inbox, dispatch | §3.13 |
-| `auditlog` | Append-only activity and file access log | §5.5 |
-| `reporting` | Read models for dashboards | §6.2 |
+| `scheduling` | Audits, dates, offers, allocation, visits, internal review. Audits, dates, eligibility, offers, visits, expenses, internal review, portal tracking with the release of the report, findings, closing, auditor payables, history, the calendar and the allocation settings are built as their own module (schema `scheduling`); it reads cleared engagements from Clients and the roster from Auditors through their contracts | FR-SCH-*, FR-VIS-*, FR-REV-* |
+| `portals` | Schemes with their portal stages, limits and severities, and the screen to change them. Portal references, stage history, the report copy and findings are built in `scheduling`, because they move the audit's status | FR-PRT-*, FR-NC-*, FR-CAP-*, FR-REV-06 |
+| `payables` | External auditor fees, auditor expenses, approval, payment status. Built inside the Scheduling module (schema `scheduling`) | FR-PAY-*, FR-VIS-05 |
+| `notifications` | Templates, disclosure guard, inbox, dispatch. Templates and the guard on their wording are built in `administration`; the inbox and dispatch are not built | §3.13 |
+| `auditlog` | Append-only activity and file access log. Built in `shared` with a hash chain; its screen is in `administration` | §5.5 |
+| `reporting` | Read models for dashboards. Reports are built in the web application from the lists of each module, so the permissions and the rules for secret dates apply unchanged | §6.2 |
+| `administration` | Message templates, retention rules and the nightly job, audit log screen. Each module removes its own data through `IRetentionTask` | NFR-PII-06, §3.13, §5.5 |
 | `shared` | Numbering, countries, currencies, tax rates, settings | §4.3 |
 
 **Module rules** (enforced by architecture tests):
@@ -239,10 +240,10 @@ backend/src/
       Crm.Scheduling.Contracts/       # Public DTOs, events, query interfaces
       Crm.Scheduling.Endpoints/
     Clients/                          # Built: leads, companies, contacts, KYC documents, facilities, enrollments, consent, client links, client research, rate cards, quotations, agreements, proformas, payments, tax invoices, credit notes (schema crm)
-    Portals/                          # Built so far: the scheme catalogue with portal stages (Domain, Contracts, Infrastructure)
+    Portals/                          # Built: the scheme catalogue and its administration (schema portals)
     Auditors/                         # Built: audit firms, auditors, qualifications, conflicts, leave and availability (schema auditors)
-    Scheduling/                       # Built so far: audits, dates, eligibility, offers, visits, expenses, internal review, portal tracking, history, calendar, settings (schema scheduling)
-    Billing/ Payables/ ...
+    Scheduling/                       # Built so far: audits, dates, eligibility, offers, visits, expenses, internal review, portal tracking, findings, payables, history, calendar, settings (schema scheduling)
+    Administration/                   # Built: message templates, retention, audit log screen (schema administration)
 backend/tests/
   Crm.ArchitectureTests/
   Crm.<Module>.UnitTests/
@@ -346,7 +347,7 @@ frontend/src/app/
 - PostgreSQL 17 (managed) with `postgis` for distance and `citext`. One schema and one migration history per module.
 - UUIDv7 keys, business numbers in separate columns, optimistic concurrency on `xmin`.
 - Database roles: `crm_app`, `crm_restricted_reader` (secret dates), `crm_auditlog_writer` (insert-only), `crm_migrator`.
-- A nightly job applies the retention policies.
+- A nightly job applies the retention policies. It runs inside the API and is off until `Retention:Enabled` is `true`.
 
 **Main new or changed entities**
 

@@ -76,7 +76,8 @@ public sealed class SchedulingReader(ISchedulingFeed feed, ISchemeDirectory sche
         [
             .. audits.Select(a => new AuditListItem(
                 a.Id, a.Number, names.Company(a), names.Facility(a), names.Scheme(a), a.Communication?.ToString(), DateView(a, rights),
-                a.AuditorId, a.AuditorId is { } id ? names.Auditor(id).Name : null, a.ManDays, a.Status.ToString())),
+                a.AuditorId, a.AuditorId is { } id ? names.Auditor(id).Name : null, a.ManDays, a.Status.ToString(),
+                SchedulingAccess.DayOf(a.CreatedAt))),
         ];
     }
 

@@ -8,8 +8,7 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\Crm.Portals.Domain\Crm.Portals.Domain.csproj" />
-    <ProjectReference Include="..\Crm.Portals.Contracts\Crm.Portals.Contracts.csproj" />
+    <ProjectReference Include="..\Crm.Portals.Application\Crm.Portals.Application.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Crm.Infrastructure.Common\Crm.Infrastructure.Common.csproj" />
   </ItemGroup>
 </Project>

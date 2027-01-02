@@ -6,6 +6,27 @@ internal static class ClientsErrors
 {
     public static readonly Error LeadNotFound = Error.NotFound("leads.not_found", "This lead no longer exists.");
 
+    public static readonly Error PrivacyNotAllowed = Error.Forbidden("privacy.not_allowed", "Only an Admin works with consents and data requests.");
+
+    public static readonly Error ConsentNotFound = Error.NotFound("consents.not_found", "This consent no longer exists.");
+
+    public static readonly Error ConsentWithdrawn = Error.Conflict("consents.withdrawn", "This consent is already withdrawn.");
+
+    public static readonly Error ConsentLinkNotFound = Error.NotFound("consent_links.not_found", "This link is not valid.");
+
+    public static readonly Error ConsentLinkExpired = Error.Conflict("consent_links.expired", "This link has expired.");
+
+    public static readonly Error NoConsentForAudit = Error.Conflict(
+        "quotations.consent_withdrawn", "The client withdrew consent for audit services, so no new quotation can be made for this enrollment.");
+
+    public static readonly Error DataRequestNotFound = Error.NotFound("data_requests.not_found", "This request no longer exists.");
+
+    public static readonly Error DataRequestCompleted = Error.Conflict("data_requests.completed", "This request is already completed.");
+
+    public static readonly Error NotAnAccessRequest = Error.Conflict("data_requests.not_access", "Only a request for a copy of the data can be exported.");
+
+    public static readonly Error IdentityNotChecked = Error.Conflict("data_requests.identity_unchecked", "Check who is asking before you export their data.");
+
     public static readonly Error CompanyNotFound = Error.NotFound("companies.not_found", "This company no longer exists.");
 
     public static readonly Error ContactNotFound = Error.NotFound("companies.contact_not_found", "This contact no longer exists.");

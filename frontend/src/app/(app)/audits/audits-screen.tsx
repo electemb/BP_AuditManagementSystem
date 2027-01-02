@@ -16,6 +16,7 @@ const SEGMENTS = [
   { label: "Before visit", test: (row: AuditListItem) => BEFORE_VISIT.includes(row.status) },
   { label: "On site and review", test: (row: AuditListItem) => ON_SITE.includes(row.status) },
   { label: "On portal", test: (row: AuditListItem) => ON_PORTAL.includes(row.status) },
+  { label: "Closed", test: (row: AuditListItem) => row.status === "Closed" },
   { label: "Cancelled", test: (row: AuditListItem) => row.status === "Cancelled" },
 ];
 

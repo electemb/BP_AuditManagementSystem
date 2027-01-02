@@ -40,6 +40,9 @@ public sealed record SiteContact(Guid Id, string Name, string Phone);
 /// <param name="Decision">Go, GoWithConditions or NoGo. Null until it is decided.</param>
 public sealed record ResearchOutcome(string Risk, string? Decision, string? Conditions);
 
+/// <summary>What the client pays for an engagement, after the discount and before tax.</summary>
+public sealed record EngagementFee(decimal Net, string Currency);
+
 /// <summary>The commercial records behind one audit, and what is known of its facility.</summary>
 /// <param name="ProformaStatus">Unpaid, PartPaid, Overdue or Paid.</param>
 public sealed record AuditBackground(
@@ -62,6 +65,9 @@ public interface ISchedulingFeed
 
     /// <summary>The sites for the given facility ids. Unknown ids are left out.</summary>
     Task<IReadOnlyDictionary<Guid, AuditSite>> GetSitesAsync(IReadOnlyCollection<Guid> facilityIds, CancellationToken cancellationToken);
+
+    /// <summary>The fee of each of the given quotations. Unknown ids are left out.</summary>
+    Task<IReadOnlyDictionary<Guid, EngagementFee>> GetFeesAsync(IReadOnlyCollection<Guid> quotationIds, CancellationToken cancellationToken);
 
     /// <summary>The records behind the audit of one proforma. The caller decides which of them its reader may see. Null when they are gone.</summary>
     Task<AuditBackground?> GetBackgroundAsync(Guid proformaId, Guid facilityId, CancellationToken cancellationToken);

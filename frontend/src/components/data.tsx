@@ -17,9 +17,10 @@ export function Cell({ title, sub }: { title: string; sub?: string | null }) {
   );
 }
 
-/** A date with how near it is: red once it has passed, amber within a week. */
-export function Due({ date, none = "Not set" }: { date: string | null | undefined; none?: string }) {
+/** A date with how near it is: red once it has passed, amber within a week. Only the date once the matter is done. */
+export function Due({ date, none = "Not set", done }: { date: string | null | undefined; none?: string; done?: boolean }) {
   if (!date) return <span className="muted">{none}</span>;
+  if (done) return <span className="num nw">{formatDate(date)}</span>;
   const days = daysUntil(date);
   return (
     <div className="cell">

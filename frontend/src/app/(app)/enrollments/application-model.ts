@@ -1,5 +1,5 @@
 import { EMAIL, GSTIN, KYC_FILE_TYPES, KYC_MAX_BYTES, MESSAGES, PAN, PHONE } from "@/lib/checks";
-import type { CompanyListItem, ConsentPurpose, EnrollmentSource, EnrollmentStatus } from "@/lib/client-types";
+import type { CompanyListItem, EnrollmentSource, EnrollmentStatus } from "@/lib/client-types";
 import { checkFacility, facilityBody, type FacilityFields } from "../facilities/facility-model";
 
 // The enrollment application while it is being filled in: its values, the checks each step
@@ -15,12 +15,6 @@ export const STATUS_LABELS: Record<EnrollmentStatus, string> = {
 };
 
 export const SOURCE_LABELS: Record<EnrollmentSource, string> = { Lead: "Lead", ExistingClient: "Existing client", ClientLink: "Client link" };
-
-export const CONSENT_LABELS: Record<ConsentPurpose, string> = {
-  AuditServices: "Audit services",
-  ShareReportWithBrand: "Share report with brand",
-  Marketing: "Marketing",
-};
 
 export const ENVIRONMENTAL_PERMIT = "Environmental permit";
 export const FIXED_ROLES = ["Facility head", "EHS manager", "Billing contact"];

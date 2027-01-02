@@ -19,6 +19,9 @@ internal static class CompanyEndpoints
         companies.MapGet("/", async (CompanyService service, CancellationToken ct) => Results.Ok(await service.ListAsync(ct)))
             .RequirePermission(Permissions.Enrollment.Read);
 
+        companies.MapGet("/kyc-expiring", async (CompanyService service, CancellationToken ct) => Results.Ok(await service.ListExpiringKycAsync(ct)))
+            .RequirePermission(Permissions.Enrollment.Read);
+
         companies.MapGet("/{id:guid}", async (Guid id, CompanyService service, CancellationToken ct) =>
                 (await service.GetAsync(id, ct)).ToHttp())
             .RequirePermission(Permissions.Enrollment.Read);

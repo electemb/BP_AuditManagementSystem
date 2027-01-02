@@ -107,7 +107,7 @@ public sealed class VisitService(
                 mine,
                 mine && found.Status == AuditStatus.Scheduled && found.Schedule?.FirstDay <= access.Today,
                 mine && found.Status == AuditStatus.InProgress,
-                mine && visit is not null));
+                mine && visit is not null && found.Status != AuditStatus.Closed));
     }
 
     /// <summary>Records an arrival for an auditor who could not check in from a phone. The audit date becomes the arrival date.</summary>

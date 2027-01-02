@@ -10,4 +10,7 @@ public interface IUserLookup
 
     /// <summary>Names for the given user ids. Unknown ids are left out.</summary>
     Task<IReadOnlyDictionary<Guid, string>> GetNamesAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken);
+
+    /// <summary>The role each of the given users holds today. Someone with several has them all, separated by commas.</summary>
+    Task<IReadOnlyDictionary<Guid, string>> GetRolesAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken);
 }
