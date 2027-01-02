@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { DescriptionList, Empty, Icon, LinkButton, NoAccess, Note, PageHead, PageSkeleton, Pill } from "@/components/ui";
+import { DescriptionList, Empty, LinkButton, NoAccess, Note, PageHead, PageSkeleton, Pill } from "@/components/ui";
 import { authedApi } from "@/lib/api";
 import { getProfile, isAuditor } from "@/lib/auth";
 import { formatDate, plural, relativeDay } from "@/lib/format";
 import type { MyAudit, MyWork } from "@/lib/scheduling-types";
 import { COMMUNICATION_LABELS } from "../allocation/allocation-model";
+import { BookedActions } from "./booked-actions";
 
 export const metadata: Metadata = { title: "Booked" };
 
@@ -23,7 +24,7 @@ async function BookedContent() {
     return <Note kind="bad">{work.problem.detail}</Note>;
   }
 
-  const { booked, conductAccepted } = work.data;
+  const { booked, conductAccepted, today, checkInRadiusMetres } = work.data;
   return (
     <>
       <PageHead
@@ -52,7 +53,7 @@ async function BookedContent() {
                       {audit.companyName}, {audit.schemeName}
                     </small>
                   </div>
-                  <Pill>{audit.status}</Pill>
+                  {audit.status === "InProgress" ? <Pill tone="info">On site</Pill> : <Pill>{audit.status}</Pill>}
                 </div>
                 <DescriptionList
                   items={[
@@ -74,14 +75,7 @@ async function BookedContent() {
                     Secret date. Do not contact the site.
                   </Note>
                 )}
-                {audit.latitude !== null && audit.longitude !== null ? (
-                  <div className="row wrap">
-                    <a className="b" target="_blank" rel="noopener noreferrer" href={`https://www.google.com/maps?q=${audit.latitude},${audit.longitude}`}>
-                      <Icon name="navigation" />
-                      Directions
-                    </a>
-                  </div>
-                ) : null}
+                <BookedActions audit={audit} today={today} radius={checkInRadiusMetres} />
               </div>
             </section>
           ))

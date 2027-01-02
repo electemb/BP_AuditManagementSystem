@@ -26,7 +26,12 @@ internal sealed class AuditRepository(SchedulingDbContext db) : IAuditRepository
 
     public async Task<IReadOnlyList<Audit>> ListBookedAsync(Guid auditorId, CancellationToken cancellationToken) =>
         await db.Audits.AsNoTracking().Include(a => a.Schedule)
-            .Where(a => a.AuditorId == auditorId && a.Status == AuditStatus.Scheduled)
+            .Where(a => a.AuditorId == auditorId && (a.Status == AuditStatus.Scheduled || a.Status == AuditStatus.InProgress))
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Audit>> ListForAuditorAsync(Guid auditorId, CancellationToken cancellationToken) =>
+        await db.Audits.AsNoTracking().Include(a => a.Schedule)
+            .Where(a => a.AuditorId == auditorId && a.Status != AuditStatus.Cancelled)
             .ToListAsync(cancellationToken);
 
     public async Task<IReadOnlySet<Guid>> ListProformaIdsAsync(CancellationToken cancellationToken) =>
@@ -72,4 +77,38 @@ internal sealed class AllocationSettingsRepository(SchedulingDbContext db) : IAl
 
     public Task<AllocationSettings?> FindAsync(CancellationToken cancellationToken) =>
         db.Settings.SingleOrDefaultAsync(s => s.Id == AllocationSettings.SingletonId, cancellationToken);
+}
+
+internal sealed class VisitRepository(SchedulingDbContext db) : IVisitRepository
+{
+    public void Add(Visit visit) => db.Visits.Add(visit);
+
+    public Task<Visit?> FindForAuditAsync(Guid auditId, CancellationToken cancellationToken) =>
+        db.Visits.SingleOrDefaultAsync(v => v.AuditId == auditId, cancellationToken);
+
+    public async Task<IReadOnlyList<Visit>> ListAsync(CancellationToken cancellationToken) =>
+        await db.Visits.AsNoTracking().OrderByDescending(v => v.CheckInAt).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Visit>> ListForAuditorAsync(Guid auditorId, CancellationToken cancellationToken) =>
+        await db.Visits.AsNoTracking().Where(v => v.AuditorId == auditorId).OrderByDescending(v => v.CheckInAt).ToListAsync(cancellationToken);
+}
+
+internal sealed class ExpenseRepository(SchedulingDbContext db) : IExpenseRepository
+{
+    public void Add(Expense expense) => db.Expenses.Add(expense);
+
+    public Task<Expense?> FindAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Expenses.SingleOrDefaultAsync(e => e.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<Expense>> FindManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        await db.Expenses.Where(e => ids.Contains(e.Id)).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Expense>> ListAsync(CancellationToken cancellationToken) =>
+        await db.Expenses.AsNoTracking().OrderByDescending(e => e.CreatedAt).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Expense>> ListForAuditAsync(Guid auditId, CancellationToken cancellationToken) =>
+        await db.Expenses.AsNoTracking().Where(e => e.AuditId == auditId).OrderByDescending(e => e.CreatedAt).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Expense>> ListForAuditorAsync(Guid auditorId, CancellationToken cancellationToken) =>
+        await db.Expenses.AsNoTracking().Where(e => e.AuditorId == auditorId).OrderByDescending(e => e.CreatedAt).ToListAsync(cancellationToken);
 }

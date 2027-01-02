@@ -27,6 +27,10 @@ public sealed class SchedulingDbContext(DbContextOptions<SchedulingDbContext> op
 
     public DbSet<Offer> Offers => Set<Offer>();
 
+    public DbSet<Visit> Visits => Set<Visit>();
+
+    public DbSet<Expense> Expenses => Set<Expense>();
+
     public DbSet<AllocationSettings> Settings => Set<AllocationSettings>();
 
     internal DbSet<NumberCounter> Counters => Set<NumberCounter>();
@@ -61,6 +65,7 @@ public sealed class SchedulingDbContext(DbContextOptions<SchedulingDbContext> op
             audit.Property(a => a.Status).HasConversion<string>().HasMaxLength(20);
             audit.Property(a => a.Communication).HasConversion<string>().HasMaxLength(20);
             audit.Ignore(a => a.IsSecret);
+            audit.Ignore(a => a.DateIsOpen);
             audit.HasIndex(a => a.Number).IsUnique();
             audit.HasIndex(a => a.ProformaId).IsUnique();
             audit.HasIndex(a => a.Status);
@@ -104,10 +109,46 @@ public sealed class SchedulingDbContext(DbContextOptions<SchedulingDbContext> op
             offer.HasOne<Audit>().WithMany().HasForeignKey(o => o.AuditId).OnDelete(DeleteBehavior.Restrict);
         });
 
+        modelBuilder.Entity<Visit>(visit =>
+        {
+            visit.ToTable("visits");
+            visit.Property(v => v.Id).ValueGeneratedNever();
+            visit.Property(v => v.ManualReason).HasMaxLength(Visit.ReasonMaxLength);
+            visit.Property(v => v.CheckOutReason).HasMaxLength(Visit.ReasonMaxLength);
+            visit.Ignore(v => v.OnSite);
+
+            // An audit is visited once.
+            visit.HasIndex(v => v.AuditId).IsUnique();
+            visit.HasIndex(v => v.AuditorId);
+            visit.HasOne<Audit>().WithMany().HasForeignKey(v => v.AuditId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Expense>(expense =>
+        {
+            expense.ToTable("expenses");
+            expense.Property(e => e.Id).ValueGeneratedNever();
+            expense.Property(e => e.Number).HasMaxLength(Expense.NumberMaxLength);
+            expense.Property(e => e.Type).HasConversion<string>().HasMaxLength(20);
+            expense.Property(e => e.Status).HasConversion<string>().HasMaxLength(20);
+            expense.Property(e => e.From).HasMaxLength(Expense.PlaceMaxLength);
+            expense.Property(e => e.To).HasMaxLength(Expense.PlaceMaxLength);
+            expense.Property(e => e.Kilometres).HasPrecision(8, 1);
+            expense.Property(e => e.Amount).HasPrecision(12, 2);
+            expense.Property(e => e.Description).HasMaxLength(Expense.DescriptionMaxLength);
+            expense.Property(e => e.ReceiptFileName).HasMaxLength(Expense.FileNameMaxLength);
+            expense.Property(e => e.Reason).HasMaxLength(Expense.ReasonMaxLength);
+            expense.HasIndex(e => e.Number).IsUnique();
+            expense.HasIndex(e => e.AuditId);
+            expense.HasIndex(e => e.AuditorId);
+            expense.HasIndex(e => e.Status);
+            expense.HasOne<Audit>().WithMany().HasForeignKey(e => e.AuditId).OnDelete(DeleteBehavior.Restrict);
+        });
+
         modelBuilder.Entity<AllocationSettings>(settings =>
         {
             settings.ToTable("allocation_settings");
             settings.Property(s => s.Id).ValueGeneratedNever();
+            settings.Property(s => s.CheckInRadiusMetres).HasDefaultValue(AllocationSettings.DefaultCheckInRadiusMetres);
         });
 
         modelBuilder.Entity<NumberCounter>(counter =>

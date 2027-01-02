@@ -33,6 +33,18 @@ internal static class SchedulingErrors
 
     public static readonly Error NotAssigned = Error.Conflict("offers.not_assigned", "This auditor is no longer on the audit.");
 
+    public static readonly Error ExpenseNotFound = Error.NotFound("expenses.not_found", "This expense no longer exists.");
+
+    public static readonly Error ReceiptNotFound = Error.NotFound("expenses.receipt_not_found", "The receipt is no longer on file.");
+
+    public static readonly Error NotDue = Error.Conflict("visits.not_due", "This audit is not waiting for a check-in.");
+
+    public static readonly Error TooEarly = Error.Conflict("visits.too_early", "Check-in opens on the day of the audit.");
+
+    public static readonly Error NotOnSite = Error.Conflict("visits.not_on_site", "This audit has no visit in progress.");
+
+    public static readonly Error ExpenseDecided = Error.Conflict("expenses.decided", "This expense has already been approved or rejected.");
+
     public static Error Field(string code, string field, string message) =>
         Error.Validation(code, message, new Dictionary<string, string[]> { [field] = [message] });
 }

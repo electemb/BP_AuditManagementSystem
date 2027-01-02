@@ -98,7 +98,7 @@ export type AllocationDetail = {
 
 export type OfferList = { items: OfferLine[]; canCreate: boolean; canUpdate: boolean };
 
-export type AllocationSettings = { rotationMonths: number; offerExpiryHours: number; canEdit: boolean };
+export type AllocationSettings = { rotationMonths: number; offerExpiryHours: number; checkInRadiusMetres: number; canEdit: boolean };
 
 /** An offer as the auditor it was sent to sees it. Only an announced audit shows its day before it is accepted. */
 export type MyOffer = {
@@ -150,4 +150,110 @@ export type MyWork = {
   baseCity: string;
   declineReasons: string[];
   today: string;
+  checkInRadiusMetres: number;
 };
+
+// ---------- Visits and expenses ----------
+
+/** How an arrival was recorded. Pending until there is one. */
+export type VisitState = "Pending" | "Manual" | "Outside" | "Within" | "NoPin";
+
+export type VisitLine = {
+  auditId: string;
+  number: string;
+  companyName: string;
+  facilityName: string;
+  auditorId: string | null;
+  auditorName: string;
+  date: AuditDateView;
+  checkInAt: string | null;
+  checkOutAt: string | null;
+  daysOnSite: number | null;
+  distanceMetres: number | null;
+  state: VisitState;
+};
+
+export type VisitList = { items: VisitLine[]; radiusMetres: number; canConfirm: boolean };
+
+export type VisitView = {
+  checkInAt: string;
+  checkOutAt: string | null;
+  recordedBy: string;
+  manual: boolean;
+  manualReason: string | null;
+  distanceMetres: number | null;
+  outside: boolean;
+  checkOutBy: string | null;
+  checkOutReason: string | null;
+};
+
+export type ExpenseType = "Travel" | "Food" | "Lodging";
+export type ExpenseStatus = "Submitted" | "Approved" | "Rejected";
+
+export type ExpenseLine = {
+  id: string;
+  number: string;
+  auditId: string;
+  auditNumber: string;
+  companyName: string;
+  facilityName: string;
+  auditorId: string;
+  auditorName: string;
+  type: ExpenseType;
+  from: string | null;
+  to: string | null;
+  kilometres: number | null;
+  spentOn: string;
+  amount: number;
+  currency: string;
+  description: string;
+  receiptFileName: string;
+  status: ExpenseStatus;
+  reason: string | null;
+};
+
+export type ExpenseList = { items: ExpenseLine[]; canApprove: boolean };
+
+export type AuditStatus = "ReadyToSchedule" | "Scheduled" | "InProgress" | "FieldworkDone" | "Cancelled";
+
+/** One audit with its visit and claims, for the office and for the auditor who has it. */
+export type AuditVisit = {
+  auditId: string;
+  number: string;
+  status: AuditStatus;
+  facilityName: string;
+  companyName: string;
+  schemeName: string;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  manDays: number;
+  communication: Communication | null;
+  date: AuditDateView;
+  auditorName: string | null;
+  visit: VisitView | null;
+  /** Null when the reader may not see expenses. */
+  expenses: ExpenseLine[] | null;
+  radiusMetres: number;
+  today: string;
+  can: { confirm: boolean; confirmFieldwork: boolean; approve: boolean; mine: boolean; checkIn: boolean; checkOut: boolean; addExpense: boolean };
+};
+
+export type MyVisit = {
+  auditId: string;
+  number: string;
+  facilityName: string;
+  companyName: string;
+  latitude: number | null;
+  longitude: number | null;
+  firstDay: string;
+  checkInAt: string | null;
+  checkOutAt: string | null;
+  state: VisitState;
+};
+
+export type MyVisits = { onSite: MyVisit[]; due: MyVisit[]; next: MyVisit | null; earlier: MyVisit[]; radiusMetres: number; today: string };
+
+export type ExpenseAuditOption = { auditId: string; facilityName: string; number: string; firstDay: string };
+
+export type MyExpenses = { items: ExpenseLine[]; audits: ExpenseAuditOption[]; today: string };

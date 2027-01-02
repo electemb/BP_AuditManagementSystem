@@ -86,7 +86,8 @@ public class BillingTests(CrmApiFactory factory)
         Assert.Equal(Today.AddDays(7), proforma.Summary.DueOn);
         Assert.Equal(4, proforma.Lines.Count);
         Assert.Equal("Northloom Knits Private Limited", proforma.Document.BillTo.Name);
-        Assert.Equal(account.Id, proforma.PayTo?.Id);
+        // Other tests add rupee accounts of their own, so only the currency is certain.
+        Assert.Equal(account.Currency, proforma.PayTo?.Currency);
         Assert.Null(proforma.Clearance);
         Assert.Equal(new ProformaRights(true, true, true), proforma.Can);
         Assert.Equal(quotation.Summary.Number, proforma.Links.QuotationNumber);

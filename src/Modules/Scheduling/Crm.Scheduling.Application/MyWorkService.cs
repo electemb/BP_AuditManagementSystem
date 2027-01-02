@@ -53,7 +53,8 @@ public sealed class MyWorkService(
             me.ConductAccepted,
             me.BaseCity,
             Offer.DeclineReasons,
-            access.Today);
+            access.Today,
+            (await reader.SettingsAsync(cancellationToken)).CheckInRadiusMetres);
     }
 
     /// <summary>

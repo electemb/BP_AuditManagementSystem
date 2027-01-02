@@ -145,6 +145,8 @@ public sealed record MyAuditLine(
     string Status);
 
 /// <summary>Everything a signed-in auditor has been offered and has booked.</summary>
+/// <param name="Booked">Audits still to visit, and the one the auditor is at.</param>
+/// <param name="CheckInRadiusMetres">A check-in further than this from the facility pin is flagged.</param>
 public sealed record MyWorkResponse(
     IReadOnlyList<MyOfferLine> Offers,
     IReadOnlyList<MyAuditLine> Booked,
@@ -152,7 +154,8 @@ public sealed record MyWorkResponse(
     bool ConductAccepted,
     string BaseCity,
     IReadOnlyList<string> DeclineReasons,
-    DateOnly Today);
+    DateOnly Today,
+    int CheckInRadiusMetres);
 
 /// <param name="Conflict">Whether the auditor has a tie to the facility, its company or the paying party. Must be answered.</param>
 /// <param name="Agreed">The auditor accepts the dates, man-days and fee. Needed when there is no conflict.</param>
@@ -166,6 +169,7 @@ public sealed record MyReplyResponse(string Status, DateOnly? FirstDay);
 
 public sealed record OfferListResponse(IReadOnlyList<OfferLine> Items, bool CanCreate, bool CanUpdate);
 
-public sealed record AllocationSettingsResponse(int RotationMonths, int OfferExpiryHours, bool CanEdit);
+public sealed record AllocationSettingsResponse(int RotationMonths, int OfferExpiryHours, int CheckInRadiusMetres, bool CanEdit);
 
-public sealed record AllocationSettingsRequest(int RotationMonths, int OfferExpiryHours);
+/// <param name="CheckInRadiusMetres">A check-in further than this from the facility pin is flagged. 500 when left out.</param>
+public sealed record AllocationSettingsRequest(int RotationMonths, int OfferExpiryHours, int? CheckInRadiusMetres = null);

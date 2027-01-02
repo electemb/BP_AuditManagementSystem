@@ -20,6 +20,11 @@ export function can(profile: Profile, permission: string): boolean {
   return permission in profile.permissions;
 }
 
+/** Whether the user holds a permission for every record, as office staff do. Auditors hold theirs for their own records only. */
+export function canAll(profile: Profile, permission: string): boolean {
+  return profile.permissions[permission] === "All";
+}
+
 /**
  * Whether the user works as an auditor: full-time auditors are staff accounts and the others
  * are auditor accounts, but all of them answer offers, and only their own.
@@ -51,6 +56,8 @@ export const PERMISSIONS = {
   createBilling: "billing.create",
   updateBilling: "billing.update",
   readOffers: "offers.read",
+  readVisits: "visits.read",
+  readExpenses: "expenses.read",
   readPool: "auditor_pool.read",
   createPool: "auditor_pool.create",
   updatePool: "auditor_pool.update",

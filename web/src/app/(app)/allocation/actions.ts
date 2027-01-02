@@ -65,13 +65,18 @@ export async function removeAuditor(offerId: string, reason: string): Promise<Sa
   return change(offer(offerId, "/remove-auditor"), { reason }, () => "Auditor removed. Choose another.");
 }
 
-export async function saveAllocationSettings(values: { rotationMonths: string; offerExpiryHours: string }): Promise<SaveResult> {
+export async function saveAllocationSettings(values: { rotationMonths: string; offerExpiryHours: string; checkInRadiusMetres: string }): Promise<SaveResult> {
   const result = await authedApi("/allocation-settings", {
     method: "PUT",
-    body: { rotationMonths: Number(values.rotationMonths), offerExpiryHours: Number(values.offerExpiryHours) },
+    body: {
+      rotationMonths: Number(values.rotationMonths),
+      offerExpiryHours: Number(values.offerExpiryHours),
+      checkInRadiusMetres: Number(values.checkInRadiusMetres),
+    },
   });
   if (!result.ok) return toSaveFailure(result.problem);
   revalidatePath("/org-settings");
   refresh();
+  revalidatePath("/visits", "layout");
   return { ok: true, message: "Allocation settings saved", data: undefined };
 }

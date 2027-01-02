@@ -30,6 +30,12 @@ namespace Crm.Scheduling.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("id");
 
+                    b.Property<int>("CheckInRadiusMetres")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(500)
+                        .HasColumnName("check_in_radius_metres");
+
                     b.Property<int>("OfferExpiryHours")
                         .HasColumnType("integer")
                         .HasColumnName("offer_expiry_hours");
@@ -216,6 +222,114 @@ namespace Crm.Scheduling.Infrastructure.Persistence.Migrations
                     b.ToTable("audit_schedule_history_restricted", "scheduling");
                 });
 
+            modelBuilder.Entity("Crm.Scheduling.Domain.Expense", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("AuditId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("audit_id");
+
+                    b.Property<Guid>("AuditorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("auditor_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("From")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("from");
+
+                    b.Property<decimal?>("Kilometres")
+                        .HasPrecision(8, 1)
+                        .HasColumnType("numeric(8,1)")
+                        .HasColumnName("kilometres");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("number");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("ReceiptFileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("receipt_file_id");
+
+                    b.Property<string>("ReceiptFileName")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("character varying(260)")
+                        .HasColumnName("receipt_file_name");
+
+                    b.Property<DateOnly>("SpentOn")
+                        .HasColumnType("date")
+                        .HasColumnName("spent_on");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("To")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("to");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_expenses");
+
+                    b.HasIndex("AuditId")
+                        .HasDatabaseName("ix_expenses_audit_id");
+
+                    b.HasIndex("AuditorId")
+                        .HasDatabaseName("ix_expenses_auditor_id");
+
+                    b.HasIndex("Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_expenses_number");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_expenses_status");
+
+                    b.ToTable("expenses", "scheduling");
+                });
+
             modelBuilder.Entity("Crm.Scheduling.Domain.Offer", b =>
                 {
                     b.Property<Guid>("Id")
@@ -312,6 +426,91 @@ namespace Crm.Scheduling.Infrastructure.Persistence.Migrations
                     b.ToTable("audit_offers", "scheduling");
                 });
 
+            modelBuilder.Entity("Crm.Scheduling.Domain.Visit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AuditId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("audit_id");
+
+                    b.Property<Guid>("AuditorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("auditor_id");
+
+                    b.Property<DateTimeOffset>("CheckInAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("check_in_at");
+
+                    b.Property<double?>("CheckInLatitude")
+                        .HasColumnType("double precision")
+                        .HasColumnName("check_in_latitude");
+
+                    b.Property<double?>("CheckInLongitude")
+                        .HasColumnType("double precision")
+                        .HasColumnName("check_in_longitude");
+
+                    b.Property<DateTimeOffset?>("CheckOutAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("check_out_at");
+
+                    b.Property<Guid?>("CheckOutBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("check_out_by");
+
+                    b.Property<int?>("CheckOutDistanceMetres")
+                        .HasColumnType("integer")
+                        .HasColumnName("check_out_distance_metres");
+
+                    b.Property<double?>("CheckOutLatitude")
+                        .HasColumnType("double precision")
+                        .HasColumnName("check_out_latitude");
+
+                    b.Property<double?>("CheckOutLongitude")
+                        .HasColumnType("double precision")
+                        .HasColumnName("check_out_longitude");
+
+                    b.Property<string>("CheckOutReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("check_out_reason");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int?>("DistanceMetres")
+                        .HasColumnType("integer")
+                        .HasColumnName("distance_metres");
+
+                    b.Property<bool>("Manual")
+                        .HasColumnType("boolean")
+                        .HasColumnName("manual");
+
+                    b.Property<string>("ManualReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("manual_reason");
+
+                    b.Property<Guid>("RecordedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recorded_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_visits");
+
+                    b.HasIndex("AuditId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_visits_audit_id");
+
+                    b.HasIndex("AuditorId")
+                        .HasDatabaseName("ix_visits_auditor_id");
+
+                    b.ToTable("visits", "scheduling");
+                });
+
             modelBuilder.Entity("Crm.Scheduling.Infrastructure.Persistence.NumberCounter", b =>
                 {
                     b.Property<string>("Series")
@@ -353,6 +552,16 @@ namespace Crm.Scheduling.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_audit_schedule_history_restricted_audits_audit_id");
                 });
 
+            modelBuilder.Entity("Crm.Scheduling.Domain.Expense", b =>
+                {
+                    b.HasOne("Crm.Scheduling.Domain.Audit", null)
+                        .WithMany()
+                        .HasForeignKey("AuditId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_expenses_audits_audit_id");
+                });
+
             modelBuilder.Entity("Crm.Scheduling.Domain.Offer", b =>
                 {
                     b.HasOne("Crm.Scheduling.Domain.Audit", null)
@@ -361,6 +570,16 @@ namespace Crm.Scheduling.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_audit_offers_audits_audit_id");
+                });
+
+            modelBuilder.Entity("Crm.Scheduling.Domain.Visit", b =>
+                {
+                    b.HasOne("Crm.Scheduling.Domain.Audit", null)
+                        .WithMany()
+                        .HasForeignKey("AuditId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_visits_audits_audit_id");
                 });
 
             modelBuilder.Entity("Crm.Scheduling.Domain.Audit", b =>

@@ -53,7 +53,9 @@ function OfficeFrame({ profile, children }: { profile: Profile; children: React.
 
 const AUDITOR_TABS: AuditorTab[] = [
   { href: "/my-offers", label: "Offers", icon: "inbox" },
-  { href: "/booked", label: "Booked", icon: "calendar-check", also: ["/availability"] },
+  { href: "/booked", label: "Booked", icon: "calendar-check", also: ["/availability", "/visits"] },
+  { href: "/check-in", label: "Check in", icon: "map-pin" },
+  { href: "/my-expenses", label: "Expenses", icon: "receipt" },
   { href: "/my-profile", label: "My profile", icon: "user", also: ["/code-of-conduct", "/account"] },
 ];
 

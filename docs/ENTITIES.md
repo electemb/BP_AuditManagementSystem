@@ -284,15 +284,16 @@ Built as its own module (`src/Modules/Scheduling`, schema `scheduling`). It read
 
 | Entity | Purpose | Key fields | Status |
 |---|---|---|---|
-| `audits` | One audit to deliver | number (`AUD-YYYY-NNNN`), proforma_id (unique), agreement_id, quotation_id, enrollment_id, company_id, paying_company_id, facility_id, scheme_code, man_days, status (ReadyToSchedule / Scheduled / Cancelled), communication (Announced / SemiAnnounced / Unannounced), window_from, window_to, client_confirmed, has_date, auditor_id, assigned_at | Built |
+| `audits` | One audit to deliver | number (`AUD-YYYY-NNNN`), proforma_id (unique), agreement_id, quotation_id, enrollment_id, company_id, paying_company_id, facility_id, scheme_code, man_days, status (ReadyToSchedule / Scheduled / InProgress / FieldworkDone / Cancelled), communication (Announced / SemiAnnounced / Unannounced), window_from, window_to, client_confirmed, has_date, auditor_id, assigned_at | Built |
 | `audit_schedule_restricted` | The first day on site, apart from the audit so that it can be guarded on its own | audit_id, first_day | Built |
 | `audit_schedule_history_restricted` | Changes to the first day, kept out of the general audit log | audit_id, old_day, new_day, changed_by, changed_at | Built |
 | `audit_offers` | A request to an auditor to take the audit, or a direct assignment | number (`OF-NNNN`), audit_id, auditor_id, fee, status (Offered / Accepted / Declined / Expired / Withdrawn), sent_on, expires_at, note, sent_by (Email, WhatsApp), reply_channel, reason, conflict_confirmed, responded_at, created_by | Built |
-| `allocation_settings` | The single row of rules for allocation | rotation_months (default 24), offer_expiry_hours (default 48), updated_by, updated_at | Built |
-| `number_counters` | The next audit and offer number | series, year, last | Built |
+| `allocation_settings` | The single row of rules for allocation and visits | rotation_months (default 24), offer_expiry_hours (default 48), check_in_radius_metres (default 500), updated_by, updated_at | Built |
+| `visits` | The auditor's time at the facility, one for each audit | audit_id (unique), auditor_id, check_in_at, check_in_latitude, check_in_longitude, distance_metres, manual, manual_reason, recorded_by, check_out_at, check_out_latitude, check_out_longitude, check_out_distance_metres, check_out_by, check_out_reason | Built |
+| `expenses` | What an auditor claims for a visit | number (`EX-NNNN`), audit_id, auditor_id, type (Travel / Food / Lodging), from, to, kilometres, spent_on, amount, description, receipt_file_id, receipt_file_name, status (Submitted / Approved / Rejected), reason, decided_by, decided_at | Built |
+| `number_counters` | The next audit, offer and expense number | series, year, last | Built |
 | `audit_date_proposal` | Dates offered to the client of an announced audit | audit_id, proposed_dates, confirmed_date, confirmed_at | Planned |
 | `audit_change` | A reschedule or cancellation | audit_id, kind, reason, charge_amount, requested_by | Planned |
-| `visit` | Proof the auditor attended | audit_id, check_in_at, check_in_geo, distance_from_pin_m, flagged, check_out_at, check_out_geo, minutes_on_site, manual_reason, confirmed_by | Planned |
 | `internal_review` | The reviewer's check before portal submission | audit_id, reviewer_id, decision (Approved / Returned), comments, decided_at | Planned |
 | `audit_status_history` | Every status change | audit_id, from_status, to_status, changed_by, changed_at | Planned |
 
@@ -308,9 +309,15 @@ Rules in the code:
 - An employee is never paid a fee. An external auditor's fee is their rate for the audit unless another is entered, and is fixed by the offer.
 - Opening the message for an offer shows the auditor's phone and email in full, and is written to the audit log as a reveal. The message gives the exact date only for an announced audit.
 - Removing an auditor from a scheduled audit needs a reason, withdraws the accepted offer and returns the audit to allocation.
+- An auditor checks in to their own audit on its first day or later (`visits.create` with scope Own), and only once. The distance from the facility pin to the phone is stored in metres; beyond `check_in_radius_metres` the visit is flagged, not refused. A facility without a pin gives no distance.
+- Checking in makes the audit InProgress. From then on its first day is open to everyone who can see the audit, whatever the communication type. Checking out (`visits.update`, scope Own) makes it FieldworkDone. An auditor cannot be removed from an audit once they have arrived.
+- Operations (`visits.update` with scope All) confirm a visit for an auditor without signal: arrival date and time, not in the future, and a reason. The first day of the audit moves to the arrival date, and the move is kept in the restricted history. They can also end the visit for the auditor, with a reason.
+- An expense is claimed by the auditor of the audit, after they have arrived, with a receipt (PDF, JPG or PNG, up to 10 MB), a date that is not in the future and an amount of at least 1. Travel also needs the two places, and may give the distance. Operations (`expenses.approve`) approve or reject; a decision is final, a rejection needs a reason, and the auditor claims again. Approving several skips those already decided.
+- The visits list needs `visits.read` with scope All (Admin, Operations, Reviewer) and the expenses list `expenses.read` with scope All (Admin, Operations, Finance). An auditor sees only their own visits, claims and receipts; another auditor's audit does not exist for them.
+- Rotation and overlapping days count audits that are in progress or done, not only those still scheduled.
 - Rights need scope All. `scheduling.update` sets dates, `offers.create` offers and assigns, `offers.update` reminds, withdraws and removes. Admin holds only the read rights. The Allocation and Offers screens need `offers.read`, which Sales, Finance and the Reviewer do not hold.
 
-Still to do here: the auditor's audit page, the client's date confirmation link, notifications for offers and replies, expiry on a timer, reschedule and cancellation with charges, the audit record, the all-audits list and the calendar, check-in and check-out (check-in is what unseals a secret date), rotation counted from completed audits, internal review, and a separate database role for the restricted tables.
+Still to do here: the auditor's audit page, the client's date confirmation link, notifications for offers and replies, expiry on a timer, reschedule and cancellation with charges, the audit record, the all-audits list and the calendar, the payable raised when fieldwork ends, a selfie at check-in, internal review, and a separate database role for the restricted tables.
 
 ### 4.11 `portals`: schemes and tracking
 

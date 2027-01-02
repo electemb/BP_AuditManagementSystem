@@ -22,6 +22,8 @@ public static class DependencyInjection
         services.AddScoped<ISchedulingUnitOfWork>(sp => sp.GetRequiredService<SchedulingDbContext>());
         services.AddScoped<IAuditRepository, AuditRepository>();
         services.AddScoped<IOfferRepository, OfferRepository>();
+        services.AddScoped<IVisitRepository, VisitRepository>();
+        services.AddScoped<IExpenseRepository, ExpenseRepository>();
         services.AddScoped<IAllocationSettingsRepository, AllocationSettingsRepository>();
         return services;
     }

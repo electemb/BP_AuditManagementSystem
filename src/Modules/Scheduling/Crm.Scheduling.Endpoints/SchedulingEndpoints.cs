@@ -1,6 +1,9 @@
+using System.Globalization;
 using Crm.Identity.Contracts;
 using Crm.Scheduling.Application;
 using Crm.Scheduling.Contracts;
+using Crm.SharedKernel.Files;
+using Crm.SharedKernel.Results;
 using Crm.Web.Common.Authorization;
 using Crm.Web.Common.Http;
 using Microsoft.AspNetCore.Builder;
@@ -21,6 +24,8 @@ public static class SchedulingEndpoints
         MapOffers(api.MapGroup("/offers").WithTags("Offers"));
         MapSettings(api.MapGroup("/allocation-settings").WithTags("Allocation"));
         MapMyWork(api.MapGroup("/my-work").WithTags("My work"));
+        MapVisits(api.MapGroup("/visits").WithTags("Visits"));
+        MapExpenses(api.MapGroup("/expenses").WithTags("Expenses"));
         return api;
     }
 
@@ -80,7 +85,113 @@ public static class SchedulingEndpoints
                 (await service.DeclineAsync(id, request, ct)).ToHttp())
             .Validate<MyDeclineRequest>()
             .RequirePermission(Permissions.Offers.Respond);
+
+        MapMyVisits(work);
     }
+
+    /// <summary>Check-in and check-out from the auditor's phone, and the auditor's own claims.</summary>
+    private static void MapMyVisits(RouteGroupBuilder work)
+    {
+        work.MapGet("/visits", async (MyVisitService service, CancellationToken ct) => (await service.GetAsync(ct)).ToHttp())
+            .RequirePermission(Permissions.Visits.Read);
+
+        work.MapPost("/audits/{auditId:guid}/check-in", async (Guid auditId, PositionRequest request, MyVisitService service, CancellationToken ct) =>
+                (await service.CheckInAsync(auditId, request, ct)).ToHttp())
+            .Validate<PositionRequest>()
+            .RequirePermission(Permissions.Visits.Create)
+            .WithSummary("Arrive at the facility. The distance from the facility pin is kept, and flagged when it is too far.");
+
+        work.MapPost("/audits/{auditId:guid}/check-out", async (Guid auditId, PositionRequest request, MyVisitService service, CancellationToken ct) =>
+                (await service.CheckOutAsync(auditId, request, ct)).ToHttp())
+            .Validate<PositionRequest>()
+            .RequirePermission(Permissions.Visits.Update)
+            .WithSummary("Leave the facility, which ends fieldwork.");
+
+        work.MapGet("/expenses", async (ExpenseService service, CancellationToken ct) => (await service.MineAsync(ct)).ToHttp())
+            .RequirePermission(Permissions.Expenses.Read);
+
+        work.MapPost("/expenses", async (HttpRequest http, ExpenseService service, CancellationToken ct) =>
+            {
+                if (!http.HasFormContentType)
+                {
+                    return Results.Problem("Send this as multipart form data.", statusCode: StatusCodes.Status415UnsupportedMediaType);
+                }
+
+                var form = await http.ReadFormAsync(ct);
+                var request = new ExpenseRequest(
+                    Guid.TryParse(form["auditId"], out var auditId) ? auditId : null,
+                    form["type"], form["from"], form["to"], ReadNumber(form["kilometres"]),
+                    DateOnly.TryParseExact(form["spentOn"], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null,
+                    ReadNumber(form["amount"]), form["description"]);
+                var file = form.Files.GetFile("file");
+                await using var content = file?.OpenReadStream();
+                return (await service.SubmitAsync(
+                    request, file is null || content is null ? null : new UploadFile(content, file.FileName, ContentTypeOf(file.FileName), file.Length), ct)).ToHttp();
+            })
+            .RequirePermission(Permissions.Expenses.Create)
+            .WithSummary("Claim an expense, as multipart form data: auditId, type, from, to, kilometres, spentOn, amount, description, file.");
+    }
+
+    private static void MapVisits(RouteGroupBuilder visits)
+    {
+        visits.MapGet("/", async (VisitService service, CancellationToken ct) => (await service.ListAsync(ct)).ToHttp())
+            .RequirePermission(Permissions.Visits.Read)
+            .WithSummary("Audits an auditor has arrived at, and booked audits still to be visited.");
+
+        visits.MapGet("/{auditId:guid}", async (Guid auditId, VisitService service, CancellationToken ct) => (await service.GetAsync(auditId, ct)).ToHttp())
+            .RequirePermission(Permissions.Visits.Read)
+            .WithSummary("One audit with its visit and claims. An auditor can open only their own.");
+
+        visits.MapPost("/{auditId:guid}/confirm", async (Guid auditId, ManualVisitRequest request, VisitService service, CancellationToken ct) =>
+                (await service.ConfirmAsync(auditId, request, ct)).ToHttp())
+            .Validate<ManualVisitRequest>()
+            .RequirePermission(Permissions.Visits.Update)
+            .WithSummary("Confirm the arrival for an auditor who could not check in.");
+
+        visits.MapPost("/{auditId:guid}/fieldwork-done", async (Guid auditId, ReasonRequest request, VisitService service, CancellationToken ct) =>
+                (await service.ConfirmFieldworkAsync(auditId, request, ct)).ToHttp())
+            .Validate<ReasonRequest>()
+            .RequirePermission(Permissions.Visits.Update)
+            .WithSummary("Confirm the end of fieldwork for an auditor who could not check out.");
+    }
+
+    private static void MapExpenses(RouteGroupBuilder expenses)
+    {
+        expenses.MapGet("/", async (ExpenseService service, CancellationToken ct) => (await service.ListAsync(ct)).ToHttp())
+            .RequirePermission(Permissions.Expenses.Read);
+
+        expenses.MapPost("/approve", async (ApproveExpensesRequest request, ExpenseService service, CancellationToken ct) =>
+                (await service.ApproveManyAsync(request, ct)).ToHttp())
+            .Validate<ApproveExpensesRequest>()
+            .RequirePermission(Permissions.Expenses.Approve);
+
+        expenses.MapPost("/{id:guid}/approve", async (Guid id, ExpenseService service, CancellationToken ct) => (await service.ApproveAsync(id, ct)).ToHttp())
+            .RequirePermission(Permissions.Expenses.Approve);
+
+        expenses.MapPost("/{id:guid}/reject", async (Guid id, ReasonRequest request, ExpenseService service, CancellationToken ct) =>
+                (await service.RejectAsync(id, request, ct)).ToHttp())
+            .Validate<ReasonRequest>()
+            .RequirePermission(Permissions.Expenses.Approve);
+
+        expenses.MapGet("/{id:guid}/receipt", async (Guid id, ExpenseService service, CancellationToken ct) =>
+                ToFile(await service.OpenReceiptAsync(id, ct)))
+            .RequirePermission(Permissions.Expenses.Read);
+    }
+
+    private static IResult ToFile(Result<StoredFileContent> result) =>
+        result.IsFailure ? result.Error.ToProblem() : Results.File(result.Value.Content, result.Value.Info.ContentType, result.Value.Info.FileName);
+
+    private static decimal? ReadNumber(string? value) =>
+        decimal.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number) ? number : null;
+
+    /// <summary>Decided from the file name, because the browser's claim about the type is not to be trusted.</summary>
+    private static string ContentTypeOf(string fileName) => Path.GetExtension(fileName).ToLowerInvariant() switch
+    {
+        ".pdf" => "application/pdf",
+        ".png" => "image/png",
+        ".jpg" or ".jpeg" => "image/jpeg",
+        _ => "application/octet-stream",
+    };
 
     private static void MapSettings(RouteGroupBuilder settings)
     {

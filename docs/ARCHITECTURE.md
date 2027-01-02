@@ -201,6 +201,8 @@ Each finding holds the portal reference, a short title, severity, due date and s
 
 The auditor checks in and out from a phone browser with time and GPS. A check-in more than 500 m from the facility pin is flagged (AC 5). If there is no signal, Operations confirms the visit manually with a reason.
 
+Built in the Scheduling module. The browser asks the phone for its location and sends it with the check-in; the server measures the distance to the facility pin and stores it with the visit, so the flag does not depend on what the page shows. The allowed distance is a setting (500 m at first). Check-in moves the audit to In progress and is the moment a secret date opens; check-out, or Operations confirming for the auditor, moves it to Fieldwork done. A manual confirmation sets the audit date to the day of arrival. Expense claims belong to the same module: they need a visit, carry a receipt in the file store, and are approved or rejected by Operations.
+
 ## 6. Secret audit dates
 
 | Audit type | Who can see the exact date before check-in |
@@ -239,7 +241,7 @@ src/
     Clients/                          # Built: leads, companies, contacts, KYC documents, facilities, enrollments, consent, client links, client research, rate cards, quotations, agreements, proformas, payments, tax invoices, credit notes (schema crm)
     Portals/                          # Built so far: the scheme catalogue (Domain, Contracts, Infrastructure)
     Auditors/                         # Built: audit firms, auditors, qualifications, conflicts, leave and availability (schema auditors)
-    Scheduling/                       # Built so far: audits, dates, eligibility, offers, allocation settings (schema scheduling)
+    Scheduling/                       # Built so far: audits, dates, eligibility, offers, visits, expenses, settings (schema scheduling)
     Billing/ Payables/ ...
 tests/
   Crm.ArchitectureTests/

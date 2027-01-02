@@ -169,6 +169,9 @@ public sealed class AllocationSettings
     public const int DefaultOfferExpiryHours = 48;
     public const int MaxRotationMonths = 120;
     public const int MaxOfferExpiryHours = 720;
+    public const int DefaultCheckInRadiusMetres = 500;
+    public const int MinCheckInRadiusMetres = 50;
+    public const int MaxCheckInRadiusMetres = 50_000;
 
     private AllocationSettings()
     {
@@ -182,6 +185,9 @@ public sealed class AllocationSettings
     /// <summary>The reply time first offered when an offer is written.</summary>
     public int OfferExpiryHours { get; private set; }
 
+    /// <summary>A check-in further than this from the facility pin is flagged.</summary>
+    public int CheckInRadiusMetres { get; private set; } = DefaultCheckInRadiusMetres;
+
     public Guid? UpdatedBy { get; private set; }
 
     public DateTimeOffset? UpdatedAt { get; private set; }
@@ -191,12 +197,14 @@ public sealed class AllocationSettings
         Id = SingletonId,
         RotationMonths = DefaultRotationMonths,
         OfferExpiryHours = DefaultOfferExpiryHours,
+        CheckInRadiusMetres = DefaultCheckInRadiusMetres,
     };
 
-    public void Change(int rotationMonths, int offerExpiryHours, Guid changedBy, DateTimeOffset now)
+    public void Change(int rotationMonths, int offerExpiryHours, int checkInRadiusMetres, Guid changedBy, DateTimeOffset now)
     {
         RotationMonths = rotationMonths;
         OfferExpiryHours = offerExpiryHours;
+        CheckInRadiusMetres = checkInRadiusMetres;
         UpdatedBy = changedBy;
         UpdatedAt = now;
     }

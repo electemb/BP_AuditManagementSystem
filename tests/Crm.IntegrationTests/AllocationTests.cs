@@ -272,7 +272,12 @@ public class AllocationTests(CrmApiFactory factory)
         var changed = await (await admin.PutAsJsonAsync(Settings, new AllocationSettingsRequest(36, 72))).ReadAsync<AllocationSettingsResponse>();
         Assert.Equal(36, changed.RotationMonths);
         Assert.Equal(72, changed.OfferExpiryHours);
-        (await admin.PutAsJsonAsync(Settings, new AllocationSettingsRequest(before.RotationMonths, before.OfferExpiryHours))).EnsureSuccessStatusCode();
+
+        // The distance that flags a check-in is 500 metres until someone changes it, and stays when it is left out.
+        Assert.Equal(500, changed.CheckInRadiusMetres);
+        await EnrollmentsTests.AssertFieldAsync(await admin.PutAsJsonAsync(Settings, new AllocationSettingsRequest(36, 72, 10)), "CheckInRadiusMetres");
+        Assert.Equal(800, (await (await admin.PutAsJsonAsync(Settings, new AllocationSettingsRequest(36, 72, 800))).ReadAsync<AllocationSettingsResponse>()).CheckInRadiusMetres);
+        (await admin.PutAsJsonAsync(Settings, new AllocationSettingsRequest(before.RotationMonths, before.OfferExpiryHours, before.CheckInRadiusMetres))).EnsureSuccessStatusCode();
     }
 
     /// <summary>The audit of a company, as allocation shows it. Null when there is none yet.</summary>

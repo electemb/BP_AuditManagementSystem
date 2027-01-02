@@ -15,7 +15,7 @@ public sealed class AllocationSettingsService(
     {
         var current = await settings.FindAsync(cancellationToken) ?? AllocationSettings.Default();
         return new AllocationSettingsResponse(
-            current.RotationMonths, current.OfferExpiryHours, await access.MayAsync(Permissions.Administration.ManageSettings, cancellationToken));
+            current.RotationMonths, current.OfferExpiryHours, current.CheckInRadiusMetres, await access.MayAsync(Permissions.Administration.ManageSettings, cancellationToken));
     }
 
     public async Task<Result<AllocationSettingsResponse>> UpdateAsync(AllocationSettingsRequest request, CancellationToken cancellationToken)
@@ -32,14 +32,18 @@ public sealed class AllocationSettingsService(
             settings.Add(current);
         }
 
-        var before = $"{current.RotationMonths} months, {current.OfferExpiryHours} hours";
-        current.Change(request.RotationMonths, request.OfferExpiryHours, access.UserId, access.Now);
+        var before = Describe(current);
+        current.Change(
+            request.RotationMonths, request.OfferExpiryHours, request.CheckInRadiusMetres ?? current.CheckInRadiusMetres, access.UserId, access.Now);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await audit.WriteAsync(
             new AuditRecord(
                 "Update", "Settings", "Allocation", null,
-                $"Rotation period and offer expiry changed from {before} to {request.RotationMonths} months, {request.OfferExpiryHours} hours."),
+                $"Rotation period, offer expiry and check-in distance changed from {before} to {Describe(current)}."),
             cancellationToken);
-        return new AllocationSettingsResponse(current.RotationMonths, current.OfferExpiryHours, true);
+        return new AllocationSettingsResponse(current.RotationMonths, current.OfferExpiryHours, current.CheckInRadiusMetres, true);
     }
+
+    private static string Describe(AllocationSettings settings) =>
+        $"{settings.RotationMonths} months, {settings.OfferExpiryHours} hours, {settings.CheckInRadiusMetres} metres";
 }

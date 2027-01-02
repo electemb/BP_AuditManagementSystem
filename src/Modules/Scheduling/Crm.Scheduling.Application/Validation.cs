@@ -87,5 +87,54 @@ public sealed class AllocationSettingsRequestValidator : AbstractValidator<Alloc
             .WithMessage($"Enter months from 0 to {AllocationSettings.MaxRotationMonths}.");
         RuleFor(x => x.OfferExpiryHours).InclusiveBetween(1, AllocationSettings.MaxOfferExpiryHours)
             .WithMessage($"Enter hours from 1 to {AllocationSettings.MaxOfferExpiryHours}.");
+        RuleFor(x => x.CheckInRadiusMetres)
+            .Must(metres => metres is null or (>= AllocationSettings.MinCheckInRadiusMetres and <= AllocationSettings.MaxCheckInRadiusMetres))
+            .WithMessage($"Enter metres from {AllocationSettings.MinCheckInRadiusMetres} to {AllocationSettings.MaxCheckInRadiusMetres}.");
     }
+}
+
+public sealed class ManualVisitRequestValidator : AbstractValidator<ManualVisitRequest>
+{
+    public ManualVisitRequestValidator()
+    {
+        RuleFor(x => x.Date).NotNull().WithMessage("Choose the arrival date.");
+        RuleFor(x => x.Time).Must(time => TimeOnly.TryParseExact(time, "HH:mm", out _)).WithMessage("Choose the arrival time.");
+        RuleFor(x => x.Reason).NotEmpty().WithMessage("Enter how you confirmed the auditor is on site.")
+            .MinimumLength(4).WithMessage("Enter a reason of at least 4 characters.")
+            .MaximumLength(Visit.ReasonMaxLength);
+    }
+}
+
+public sealed class PositionRequestValidator : AbstractValidator<PositionRequest>
+{
+    public PositionRequestValidator()
+    {
+        RuleFor(x => x.Latitude).NotNull().InclusiveBetween(-90, 90).WithMessage("Share your location to continue.");
+        RuleFor(x => x.Longitude).NotNull().InclusiveBetween(-180, 180).WithMessage("Share your location to continue.");
+    }
+}
+
+public sealed class ExpenseRequestValidator : AbstractValidator<ExpenseRequest>
+{
+    public ExpenseRequestValidator()
+    {
+        RuleFor(x => x.AuditId).NotEmpty().WithMessage("Choose the audit.");
+        RuleFor(x => x.Type).Must(Rules.IsName<ExpenseType>).WithMessage("Choose the type.");
+        When(x => x.Type == nameof(ExpenseType.Travel), () =>
+        {
+            RuleFor(x => x.From).NotEmpty().WithMessage("Enter where you travelled from.").MaximumLength(Expense.PlaceMaxLength);
+            RuleFor(x => x.To).NotEmpty().WithMessage("Enter where you travelled to.").MaximumLength(Expense.PlaceMaxLength);
+            RuleFor(x => x.Kilometres).Must(km => km is null or (>= 0 and <= Expense.MaxKilometres)).WithMessage("Enter a distance from 0 to 20,000 km.");
+        });
+        RuleFor(x => x.SpentOn).NotNull().WithMessage("Choose the date.");
+        RuleFor(x => x.Amount).NotNull().WithMessage("Enter the amount.");
+        RuleFor(x => x.Amount).Must(amount => amount is null or (>= 1 and <= Expense.MaxAmount)).WithMessage("Enter an amount from 1 to 10,00,000.");
+        RuleFor(x => x.Description).NotEmpty().WithMessage("Enter a description.").MaximumLength(Expense.DescriptionMaxLength);
+    }
+}
+
+public sealed class ApproveExpensesRequestValidator : AbstractValidator<ApproveExpensesRequest>
+{
+    public ApproveExpensesRequestValidator() =>
+        RuleFor(x => x.Ids).Must(ids => ids is { Count: > 0 and <= 500 }).WithMessage("Choose the expenses to approve.");
 }

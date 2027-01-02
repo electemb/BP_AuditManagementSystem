@@ -27,7 +27,10 @@ public interface IAuditRepository
 
     Task<IReadOnlyList<Audit>> FindManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
-    /// <summary>The audits one auditor is booked on, with their restricted dates. Read-only.</summary>
+    /// <summary>The audits one auditor has taken and not been removed from, with their restricted dates. Read-only.</summary>
+    Task<IReadOnlyList<Audit>> ListForAuditorAsync(Guid auditorId, CancellationToken cancellationToken);
+
+    /// <summary>The audits one auditor is booked on or is at, with their restricted dates. Read-only.</summary>
     Task<IReadOnlyList<Audit>> ListBookedAsync(Guid auditorId, CancellationToken cancellationToken);
 
     /// <summary>The proformas that already have an audit.</summary>
@@ -61,4 +64,34 @@ public interface IAllocationSettingsRepository
     void Add(AllocationSettings settings);
 
     Task<AllocationSettings?> FindAsync(CancellationToken cancellationToken);
+}
+
+public interface IVisitRepository
+{
+    void Add(Visit visit);
+
+    /// <summary>The visit of one audit, tracked.</summary>
+    Task<Visit?> FindForAuditAsync(Guid auditId, CancellationToken cancellationToken);
+
+    /// <summary>Every visit, latest arrival first. Read-only.</summary>
+    Task<IReadOnlyList<Visit>> ListAsync(CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Visit>> ListForAuditorAsync(Guid auditorId, CancellationToken cancellationToken);
+}
+
+public interface IExpenseRepository
+{
+    void Add(Expense expense);
+
+    Task<Expense?> FindAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>The given expenses, tracked.</summary>
+    Task<IReadOnlyList<Expense>> FindManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
+    /// <summary>Every expense, newest first. Read-only.</summary>
+    Task<IReadOnlyList<Expense>> ListAsync(CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Expense>> ListForAuditAsync(Guid auditId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Expense>> ListForAuditorAsync(Guid auditorId, CancellationToken cancellationToken);
 }

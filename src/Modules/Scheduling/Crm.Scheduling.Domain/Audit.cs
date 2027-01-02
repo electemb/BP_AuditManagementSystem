@@ -5,6 +5,12 @@ public enum AuditStatus
     /// <summary>Paid for, and waiting for dates and an auditor.</summary>
     ReadyToSchedule,
     Scheduled,
+
+    /// <summary>The auditor has arrived at the facility.</summary>
+    InProgress,
+
+    /// <summary>The auditor has left the facility. The report and review come next.</summary>
+    FieldworkDone,
     Cancelled,
 }
 
@@ -104,6 +110,9 @@ public sealed class Audit
     /// <summary>Whether the exact day is kept from the client before the visit.</summary>
     public bool IsSecret => HasDate && Communication is CommunicationType.SemiAnnounced or CommunicationType.Unannounced;
 
+    /// <summary>Once the auditor has arrived, the day is no longer a secret to anyone who can see the audit.</summary>
+    public bool DateIsOpen => Status is AuditStatus.InProgress or AuditStatus.FieldworkDone;
+
     public static string NumberFor(int year, int sequence) =>
         string.Create(System.Globalization.CultureInfo.InvariantCulture, $"AUD-{year}-{sequence:D4}");
 
@@ -193,6 +202,55 @@ public sealed class Audit
         AuditorId = null;
         AssignedAt = null;
         Status = AuditStatus.ReadyToSchedule;
+        UpdatedAt = now;
+        return true;
+    }
+
+    /// <summary>The auditor has arrived on the planned day or later.</summary>
+    public bool Arrive(DateTimeOffset now)
+    {
+        if (Status != AuditStatus.Scheduled || AuditorId is null || Schedule is null)
+        {
+            return false;
+        }
+
+        Status = AuditStatus.InProgress;
+        UpdatedAt = now;
+        return true;
+    }
+
+    /// <summary>
+    /// The office confirms that the auditor arrived on the given day. The first day becomes that day.
+    /// </summary>
+    /// <param name="change">The change of the first day to keep, when the day moved.</param>
+    public bool ArriveOn(DateOnly day, Guid confirmedBy, DateTimeOffset now, out AuditScheduleChange? change)
+    {
+        change = null;
+        if (Status != AuditStatus.Scheduled || AuditorId is null || Schedule is not { } schedule)
+        {
+            return false;
+        }
+
+        if (schedule.FirstDay != day)
+        {
+            change = new AuditScheduleChange(Id, schedule.FirstDay, day, confirmedBy, now);
+            schedule.MoveTo(day);
+        }
+
+        Status = AuditStatus.InProgress;
+        UpdatedAt = now;
+        return true;
+    }
+
+    /// <summary>The auditor has left the facility.</summary>
+    public bool FinishFieldwork(DateTimeOffset now)
+    {
+        if (Status != AuditStatus.InProgress)
+        {
+            return false;
+        }
+
+        Status = AuditStatus.FieldworkDone;
         UpdatedAt = now;
         return true;
     }

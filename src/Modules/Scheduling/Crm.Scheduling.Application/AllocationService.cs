@@ -211,8 +211,9 @@ public sealed class AllocationService(
             return null;
         }
 
-        var booked = (await audits.ListAsync(AuditStatus.Scheduled, cancellationToken))
-            .Where(a => a.Id != found.Id && a.AuditorId is not null && a.Schedule is not null)
+        // Audits that are under way or done still count, for the rotation period and for overlapping days.
+        var booked = (await audits.ListAsync(null, cancellationToken))
+            .Where(a => a.Id != found.Id && a.Status != AuditStatus.Cancelled && a.AuditorId is not null && a.Schedule is not null)
             .Select(a => new Booking(a.Id, a.Number, a.AuditorId!.Value, a.CompanyId, a.Schedule!.FirstDay, a.LastDayFrom(a.Schedule.FirstDay)))
             .ToList();
         return new EligibilityCase(
