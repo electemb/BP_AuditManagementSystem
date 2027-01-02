@@ -17,7 +17,7 @@ export function AuditDate({ date, communication, status }: { date: AuditDateView
     );
   }
   // Once the auditor has arrived the day is no longer a secret.
-  const arrived = status === "InProgress" || status === "FieldworkDone";
+  const arrived = status !== undefined && status !== "ReadyToSchedule" && status !== "Scheduled" && status !== "Cancelled";
   if (communication !== "Announced" && !arrived) {
     return (
       <span className="secret num nw" title="Secret date. Do not share it with the client or Sales">

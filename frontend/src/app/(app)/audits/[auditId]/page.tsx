@@ -3,14 +3,14 @@ import { Suspense } from "react";
 import { NoAccess, Note, PageSkeleton } from "@/components/ui";
 import { authedApi } from "@/lib/api";
 import { PERMISSIONS, can, canAll, getProfile } from "@/lib/auth";
-import type { AuditDetail, AuditVisit } from "@/lib/scheduling-types";
+import type { AuditDetail, AuditReview, AuditVisit } from "@/lib/scheduling-types";
 import { AuditScreen, type AuditTab } from "./audit-screen";
 
 export const metadata: Metadata = { title: "Audit" };
 
 type Props = { params: Promise<{ auditId: string }>; searchParams: Promise<{ tab?: string | string[] }> };
 
-const TABS: AuditTab[] = ["overview", "schedule", "visit", "history"];
+const TABS: AuditTab[] = ["overview", "schedule", "visit", "review", "history"];
 
 async function AuditContent({ params, searchParams }: Props) {
   const profile = await getProfile();
@@ -20,9 +20,10 @@ async function AuditContent({ params, searchParams }: Props) {
 
   const [{ auditId }, { tab }] = await Promise.all([params, searchParams]);
   const id = encodeURIComponent(auditId);
-  const [audit, visit] = await Promise.all([
+  const [audit, visit, review] = await Promise.all([
     authedApi<AuditDetail>(`/audits/${id}`),
     canAll(profile, PERMISSIONS.readVisits) ? authedApi<AuditVisit>(`/visits/${id}`) : null,
+    canAll(profile, PERMISSIONS.readReviews) ? authedApi<AuditReview>(`/reviews/${id}`) : null,
   ]);
   if (!audit.ok) {
     return <Note kind="bad">{audit.problem.detail}</Note>;
@@ -32,6 +33,7 @@ async function AuditContent({ params, searchParams }: Props) {
       key={auditId}
       audit={audit.data}
       visit={visit?.ok ? visit.data : null}
+      review={review?.ok ? review.data : null}
       firstTab={TABS.find((known) => known === tab) ?? "overview"}
       canReveal={can(profile, PERMISSIONS.viewUnmasked)}
     />

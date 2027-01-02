@@ -139,12 +139,14 @@ export type MyAudit = {
   firstDay: string;
   lastDay: string;
   manDays: number;
-  status: string;
+  status: AuditStatus;
 };
 
 export type MyWork = {
   offers: MyOffer[];
   booked: MyAudit[];
+  /** Audits after fieldwork that are not yet submitted on the portal. */
+  toComplete: MyAudit[];
   external: boolean;
   conductAccepted: boolean;
   baseCity: string;
@@ -214,7 +216,7 @@ export type ExpenseLine = {
 
 export type ExpenseList = { items: ExpenseLine[]; canApprove: boolean };
 
-export type AuditStatus = "ReadyToSchedule" | "Scheduled" | "InProgress" | "FieldworkDone" | "Cancelled";
+export type AuditStatus = "ReadyToSchedule" | "Scheduled" | "InProgress" | "FieldworkDone" | "UnderReview" | "Returned" | "Cancelled";
 
 /** One audit with its visit and claims, for the office and for the auditor who has it. */
 export type AuditVisit = {
@@ -278,7 +280,17 @@ export type AuditList = { items: AuditListItem[]; canUpdate: boolean };
 
 export type LinkedRecord = { id: string; number: string; status: string | null };
 
-export type AuditEventKind = "ReadyToSchedule" | "Scheduled" | "Rescheduled" | "Reassigned" | "InProgress" | "FieldworkDone" | "Cancelled";
+export type AuditEventKind =
+  | "ReadyToSchedule"
+  | "Scheduled"
+  | "Rescheduled"
+  | "Reassigned"
+  | "InProgress"
+  | "FieldworkDone"
+  | "UnderReview"
+  | "Returned"
+  | "ReviewApproved"
+  | "Cancelled";
 
 export type AuditHistoryLine = { kind: AuditEventKind; detail: string | null; requestedBy: string | null; charge: number | null; at: string };
 
@@ -297,6 +309,8 @@ export type AuditDetail = {
   auditorEmployment: string | null;
   clientConfirmed: boolean;
   timesRescheduled: number;
+  /** The scheme asks for an internal review before portal submission. */
+  reviewNeeded: boolean;
   facility: {
     facilityId: string;
     name: string;
@@ -331,3 +345,48 @@ export type CalendarAuditor = {
 };
 
 export type AuditCalendar = { today: string; audits: AuditListItem[]; auditors: CalendarAuditor[] };
+
+// ---------- Internal review ----------
+
+export type ReviewStatus = "InReview" | "Returned" | "Approved";
+
+export type ReviewLine = {
+  auditId: string;
+  number: string;
+  companyName: string;
+  facilityName: string;
+  schemeName: string;
+  auditorName: string;
+  sentAt: string;
+  reviewerName: string;
+  visit: VisitState;
+  timesReturned: number;
+  status: ReviewStatus;
+};
+
+export type ReviewList = { items: ReviewLine[]; radiusMetres: number };
+
+/** The portal reference of one audit, its internal review, and what this reader may do next. */
+export type AuditReview = {
+  auditId: string;
+  needed: boolean;
+  portal: { portalName: string; portalUrl: string; reference: string | null; link: string | null };
+  review: {
+    status: ReviewStatus;
+    sentAt: string;
+    sentBy: string;
+    reviewerName: string;
+    note: string | null;
+    draftFileName: string | null;
+    timesReturned: number;
+    comments: string | null;
+    decidedAt: string | null;
+  } | null;
+  checks: string[];
+  /** Only when the check-in was too far from the facility pin. */
+  distanceMetres: number | null;
+  /** Only when Operations confirmed the visit. */
+  manualReason: string | null;
+  reviewers: { id: string; name: string }[];
+  can: { editReference: boolean; send: boolean; decide: boolean; ownAudit: boolean };
+};

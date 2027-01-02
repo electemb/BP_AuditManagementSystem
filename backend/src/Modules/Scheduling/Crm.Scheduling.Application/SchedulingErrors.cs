@@ -49,6 +49,21 @@ internal static class SchedulingErrors
 
     public static readonly Error ExpenseDecided = Error.Conflict("expenses.decided", "This expense has already been approved or rejected.");
 
+    public static readonly Error NotAfterFieldwork = Error.Conflict(
+        "reviews.not_after_fieldwork", "This is open after fieldwork, until the audit is sent for review.");
+
+    public static readonly Error ReviewNotNeeded = Error.Conflict("reviews.not_needed", "This scheme does not need an internal review.");
+
+    public static readonly Error NoPortalReference = Error.Conflict("reviews.no_reference", "Add the portal reference first.");
+
+    public static readonly Error NotInReview = Error.Conflict("reviews.not_in_review", "This audit is not waiting for a review.");
+
+    public static readonly Error OwnAudit = Error.Forbidden("reviews.own_audit", "You carried out this audit, so another Reviewer must decide.");
+
+    public static readonly Error DraftNotFound = Error.NotFound("reviews.draft_not_found", "There is no draft report on file.");
+
+    public static readonly Error ChangedMeanwhile = Error.Conflict("audits.changed", "Someone else changed this audit. Open it again.");
+
     public static Error Field(string code, string field, string message) =>
         Error.Validation(code, message, new Dictionary<string, string[]> { [field] = [message] });
 }

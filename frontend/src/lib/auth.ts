@@ -60,6 +60,7 @@ export const PERMISSIONS = {
   viewUnmasked: "enrollment.pii.unmask",
   readVisits: "visits.read",
   readExpenses: "expenses.read",
+  readReviews: "review.read",
   readPool: "auditor_pool.read",
   createPool: "auditor_pool.create",
   updatePool: "auditor_pool.update",

@@ -166,3 +166,27 @@ public sealed class ApproveExpensesRequestValidator : AbstractValidator<ApproveE
     public ApproveExpensesRequestValidator() =>
         RuleFor(x => x.Ids).Must(ids => ids is { Count: > 0 and <= 500 }).WithMessage("Choose the expenses to approve.");
 }
+
+public sealed class PortalReferenceRequestValidator : AbstractValidator<PortalReferenceRequest>
+{
+    public PortalReferenceRequestValidator()
+    {
+        RuleFor(x => x.Reference).NotEmpty().WithMessage("Enter the reference.").MaximumLength(PortalRecord.ReferenceMaxLength);
+        RuleFor(x => x.Link).Must(PortalRecord.IsLink).WithMessage("Enter a web address that starts with https://, without a password in it.")
+            .MaximumLength(PortalRecord.LinkMaxLength);
+    }
+}
+
+public sealed class SendReviewRequestValidator : AbstractValidator<SendReviewRequest>
+{
+    public SendReviewRequestValidator()
+    {
+        RuleFor(x => x.ReviewerId).NotEmpty().WithMessage("Choose the Reviewer.");
+        RuleFor(x => x.Note).MaximumLength(AuditReview.NoteMaxLength);
+    }
+}
+
+public sealed class ApproveReviewRequestValidator : AbstractValidator<ApproveReviewRequest>
+{
+    public ApproveReviewRequestValidator() => RuleFor(x => x.Comments).MaximumLength(AuditEvent.DetailMaxLength);
+}

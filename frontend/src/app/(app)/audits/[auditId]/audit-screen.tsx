@@ -6,29 +6,31 @@ import { AuditDate } from "@/components/audit-date";
 import { Masked, Tabs, Timeline } from "@/components/data";
 import { Avatar, Button, DescriptionList, Empty, Icon, LinkButton, Note, PageHead, Panel, Pill } from "@/components/ui";
 import { formatDate, formatDateTime, money, plural } from "@/lib/format";
-import type { AuditDetail, AuditStatus, AuditVisit, LinkedRecord } from "@/lib/scheduling-types";
+import type { AuditDetail, AuditReview, AuditStatus, AuditVisit, LinkedRecord } from "@/lib/scheduling-types";
 import { COMMUNICATION_LABELS, rangeText } from "../../allocation/allocation-model";
 import { revealContact } from "../../companies/actions";
 import { PROFORMA_LABELS } from "../../proformas/billing-model";
 import { DECISION_LABELS } from "../../research/research-model";
+import { PortalLink, ReviewPanels, useReview } from "../../reviews/review-parts";
 import { AUDIT_STATUS_LABELS, metres } from "../../visits/visit-model";
 import { VisitPanels } from "../../visits/visit-panels";
 import { useOfficeDialogs } from "../../visits/visit-parts";
 import { useAuditDialogs } from "../audit-dialogs";
 import { EVENT_LABELS, STAGES } from "../audit-model";
 
-export type AuditTab = "overview" | "schedule" | "visit" | "history";
+export type AuditTab = "overview" | "schedule" | "visit" | "review" | "history";
 
 type Items = [label: string, value: React.ReactNode][];
 
 /** How far the audit has come, from payment to closure. */
-function LifeRail({ status }: { status: AuditStatus }) {
-  const at = STAGES.indexOf(AUDIT_STATUS_LABELS[status]);
+function LifeRail({ status, reviewNeeded }: { status: AuditStatus; reviewNeeded: boolean }) {
+  // A returned audit is back with the auditor, as it was after fieldwork.
+  const at = STAGES.indexOf(AUDIT_STATUS_LABELS[status === "Returned" ? "FieldworkDone" : status]);
   return (
     <section className="pn">
       <ol className="life">
         {STAGES.map((stage, index) => (
-          <li key={stage} className={index < at ? "done" : index === at ? "now" : ""} aria-current={index === at ? "step" : undefined}>
+          <li key={stage} className={`${stage === "Under review" && !reviewNeeded ? "skip " : ""}${index < at ? "done" : index === at ? "now" : ""}`} aria-current={index === at ? "step" : undefined}>
             <i>{index < at ? <Icon name="check" /> : null}</i>
             {stage}
           </li>
@@ -41,12 +43,33 @@ function LifeRail({ status }: { status: AuditStatus }) {
 const typePill = (audit: AuditDetail) => (audit.communication ? <Pill>{COMMUNICATION_LABELS[audit.communication]}</Pill> : "Not set");
 
 /** One audit: what it is, when and with whom, the visit, and everything that happened to it. */
-export function AuditScreen({ audit, visit, firstTab, canReveal }: { audit: AuditDetail; visit: AuditVisit | null; firstTab: AuditTab; canReveal: boolean }) {
+export function AuditScreen({
+  audit,
+  visit,
+  review,
+  firstTab,
+  canReveal,
+}: {
+  audit: AuditDetail;
+  visit: AuditVisit | null;
+  /** Null for a reader without access to the internal review. */
+  review: AuditReview | null;
+  firstTab: AuditTab;
+  canReveal: boolean;
+}) {
   const dialogs = useAuditDialogs();
   const office = useOfficeDialogs();
-  const [tab, setTab] = useState<AuditTab>(firstTab === "visit" && !visit ? "overview" : firstTab);
+  const reviewed = review?.needed ?? false;
+  const [tab, setTab] = useState<AuditTab>((firstTab === "visit" && !visit) || (firstTab === "review" && !reviewed) ? "overview" : firstTab);
+  const reviewing = useReview(review, () => setTab("review"));
   const { can } = audit;
-  const tabs: [AuditTab, string][] = [["overview", "Overview"], ["schedule", "Schedule and offers"], ...(visit ? ([["visit", "Visit"]] as [AuditTab, string][]) : []), ["history", "History"]];
+  const tabs: [AuditTab, string][] = [
+    ["overview", "Overview"],
+    ["schedule", "Schedule and offers"],
+    ...(visit ? ([["visit", "Visit"]] as [AuditTab, string][]) : []),
+    ...(reviewed ? ([["review", "Internal review"]] as [AuditTab, string][]) : []),
+    ["history", "History"],
+  ];
 
   return (
     <>
@@ -83,30 +106,33 @@ export function AuditScreen({ audit, visit, firstTab, canReveal }: { audit: Audi
                 Confirm fieldwork done
               </Button>
             ) : null}
+            {reviewing.actions}
           </>
         }
       />
       <div className="stack">
-        {audit.status === "Cancelled" ? <Note kind="warn">This audit was cancelled. The reason is on the History tab.</Note> : <LifeRail status={audit.status} />}
+        {audit.status === "Cancelled" ? <Note kind="warn">This audit was cancelled. The reason is on the History tab.</Note> : <LifeRail status={audit.status} reviewNeeded={audit.reviewNeeded} />}
         <div>
           <Tabs value={tab} tabs={tabs} onChange={setTab} />
-          {tab === "overview" ? <Overview audit={audit} canReveal={canReveal} /> : null}
+          {tab === "overview" ? <Overview audit={audit} review={review} canReveal={canReveal} /> : null}
           {tab === "schedule" ? <Schedule audit={audit} /> : null}
           {tab === "visit" && visit ? (
             <div className="stack">
               <VisitPanels audit={visit} office={office} />
             </div>
           ) : null}
+          {tab === "review" && review ? <ReviewPanels audit={review} model={reviewing} /> : null}
           {tab === "history" ? <History audit={audit} /> : null}
         </div>
       </div>
       {dialogs.element}
       {office.element}
+      {reviewing.element}
     </>
   );
 }
 
-function Overview({ audit, canReveal }: { audit: AuditDetail; canReveal: boolean }) {
+function Overview({ audit, review, canReveal }: { audit: AuditDetail; review: AuditReview | null; canReveal: boolean }) {
   const { facility, links, research } = audit;
   const range = rangeText(audit.date);
   const secret = audit.date.set && !audit.date.sealed && audit.communication !== "Announced" && (audit.status === "ReadyToSchedule" || audit.status === "Scheduled");
@@ -150,6 +176,8 @@ function Overview({ audit, canReveal }: { audit: AuditDetail; canReveal: boolean
                   <span className="muted">Not assigned</span>
                 ),
               ],
+              ...(review?.needed ? ([["Reviewer", review.review?.reviewerName]] as Items) : []),
+              ["Portal reference", review ? review.portal.reference ? <PortalLink key="p" portal={review.portal} /> : null : "Shown after release"],
             ]}
           />
         </Panel>

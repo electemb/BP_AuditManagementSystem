@@ -110,7 +110,7 @@ flowchart LR
 | `commercial` | Rate cards, business details, quotation revisions, discounts, agreements, client signing link. Built inside the Clients module (schema `crm`), so a quotation reads the enrollment, company and facility directly | FR-QT-* |
 | `billing` | Proforma, payments, credit exceptions, GST invoices, credit notes, ageing. Proformas, payments, credit exceptions, bank accounts, tax invoices, credit notes and ageing are built inside the Clients module (schema `crm`), so signing an agreement and raising its proforma are one transaction | FR-FIN-* |
 | `auditors` | Auditor pool, audit firms, qualifications, availability, conflicts, external terms. Built as its own module (schema `auditors`); it reads companies and schemes through the other modules' contracts | FR-ADR-*, FR-SCH-05 |
-| `scheduling` | Audits, dates, offers, allocation, visits, internal review. Audits, dates, eligibility, offers, visits, expenses, history, the calendar and the allocation settings are built as their own module (schema `scheduling`); it reads cleared engagements from Clients and the roster from Auditors through their contracts | FR-SCH-*, FR-VIS-*, FR-REV-* |
+| `scheduling` | Audits, dates, offers, allocation, visits, internal review. Audits, dates, eligibility, offers, visits, expenses, internal review, history, the calendar and the allocation settings are built as their own module (schema `scheduling`); it reads cleared engagements from Clients and the roster from Auditors through their contracts | FR-SCH-*, FR-VIS-*, FR-REV-* |
 | `portals` | Schemes, portal references, stage history, report copy, findings tracker | FR-PRT-*, FR-NC-*, FR-CAP-*, FR-REV-06 |
 | `payables` | External auditor fees, auditor expenses, approval, payment status | FR-PAY-*, FR-VIS-05 |
 | `notifications` | Templates, disclosure guard, inbox, dispatch | §3.13 |
@@ -241,7 +241,7 @@ backend/src/
     Clients/                          # Built: leads, companies, contacts, KYC documents, facilities, enrollments, consent, client links, client research, rate cards, quotations, agreements, proformas, payments, tax invoices, credit notes (schema crm)
     Portals/                          # Built so far: the scheme catalogue (Domain, Contracts, Infrastructure)
     Auditors/                         # Built: audit firms, auditors, qualifications, conflicts, leave and availability (schema auditors)
-    Scheduling/                       # Built so far: audits, dates, eligibility, offers, visits, expenses, history, calendar, settings (schema scheduling)
+    Scheduling/                       # Built so far: audits, dates, eligibility, offers, visits, expenses, internal review, history, calendar, settings (schema scheduling)
     Billing/ Payables/ ...
 backend/tests/
   Crm.ArchitectureTests/

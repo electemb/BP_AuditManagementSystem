@@ -20,6 +20,7 @@ public static class DependencyInjection
         services.AddScoped<VisitService>();
         services.AddScoped<MyVisitService>();
         services.AddScoped<ExpenseService>();
+        services.AddScoped<ReviewService>();
 
         services.AddValidatorsFromAssemblyContaining<SchedulingAccess>(includeInternalTypes: true);
         return services;

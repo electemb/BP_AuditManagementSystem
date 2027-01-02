@@ -27,6 +27,7 @@ public static class SchedulingEndpoints
         MapMyWork(api.MapGroup("/my-work").WithTags("My work"));
         MapVisits(api.MapGroup("/visits").WithTags("Visits"));
         MapExpenses(api.MapGroup("/expenses").WithTags("Expenses"));
+        MapReviews(api.MapGroup("/reviews").WithTags("Internal review"));
         return api;
     }
 
@@ -209,6 +210,56 @@ public static class SchedulingEndpoints
         expenses.MapGet("/{id:guid}/receipt", async (Guid id, ExpenseService service, CancellationToken ct) =>
                 ToFile(await service.OpenReceiptAsync(id, ct)))
             .RequirePermission(Permissions.Expenses.Read);
+    }
+
+    /// <summary>The portal reference and the internal review, by audit. An auditor reaches only their own audits.</summary>
+    private static void MapReviews(RouteGroupBuilder reviews)
+    {
+        reviews.MapGet("/", async (ReviewService service, CancellationToken ct) => (await service.ListAsync(ct)).ToHttp())
+            .RequirePermission(Permissions.Review.Read)
+            .WithSummary("Every audit that was sent for internal review.");
+
+        reviews.MapGet("/{auditId:guid}", async (Guid auditId, ReviewService service, CancellationToken ct) => (await service.GetAsync(auditId, ct)).ToHttp())
+            .RequirePermission(Permissions.Review.Read)
+            .WithSummary("The portal reference of one audit, its review, and what the reader may do next.");
+
+        reviews.MapPut("/{auditId:guid}/portal-reference", async (Guid auditId, PortalReferenceRequest request, ReviewService service, CancellationToken ct) =>
+                (await service.SaveReferenceAsync(auditId, request, ct)).ToHttp())
+            .Validate<PortalReferenceRequest>()
+            .RequirePermission(Permissions.Portal.Update)
+            .WithSummary("Add or correct where the audit is on the portal, after fieldwork.");
+
+        reviews.MapPost("/{auditId:guid}/send", async (Guid auditId, HttpRequest http, ReviewService service, CancellationToken ct) =>
+            {
+                if (!http.HasFormContentType)
+                {
+                    return Results.Problem("Send this as multipart form data.", statusCode: StatusCodes.Status415UnsupportedMediaType);
+                }
+
+                var form = await http.ReadFormAsync(ct);
+                var request = new SendReviewRequest(Guid.TryParse(form["reviewerId"], out var reviewerId) ? reviewerId : null, form["note"]);
+                var file = form.Files.GetFile("file");
+                await using var content = file?.OpenReadStream();
+                return (await service.SendAsync(
+                    auditId, request,
+                    file is null || content is null ? null : new UploadFile(content, file.FileName, ContentTypeOf(file.FileName), file.Length), ct)).ToHttp();
+            })
+            .RequirePermission(Permissions.Portal.Update)
+            .WithSummary("Send the audit to a Reviewer, as multipart form data: reviewerId, note, and the draft report as file.");
+
+        reviews.MapPost("/{auditId:guid}/approve", async (Guid auditId, ApproveReviewRequest request, ReviewService service, CancellationToken ct) =>
+                (await service.ApproveAsync(auditId, request, ct)).ToHttp())
+            .Validate<ApproveReviewRequest>()
+            .RequirePermission(Permissions.Review.Approve);
+
+        reviews.MapPost("/{auditId:guid}/return", async (Guid auditId, ReasonRequest request, ReviewService service, CancellationToken ct) =>
+                (await service.ReturnAsync(auditId, request, ct)).ToHttp())
+            .Validate<ReasonRequest>()
+            .RequirePermission(Permissions.Review.Approve);
+
+        reviews.MapGet("/{auditId:guid}/draft", async (Guid auditId, ReviewService service, CancellationToken ct) =>
+                ToFile(await service.OpenDraftAsync(auditId, ct)))
+            .RequirePermission(Permissions.Review.Read);
     }
 
     private static IResult ToFile(Result<StoredFileContent> result) =>

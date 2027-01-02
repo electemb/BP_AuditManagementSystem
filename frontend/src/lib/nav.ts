@@ -66,7 +66,7 @@ export const NAV: NavGroup[] = [
       { href: "/audits", label: "All audits", icon: "clipboard-list", anyOf: READ.sched, built: true },
       { href: "/visits", label: "Visits and expenses", icon: "map-pin", anyOf: READ.visit, built: true },
       { href: "/portal", label: "Portal tracking", icon: "monitor-check", anyOf: READ.portal },
-      { href: "/reviews", label: "Internal review", icon: "clipboard-check", anyOf: READ.review },
+      { href: "/reviews", label: "Internal review", icon: "clipboard-check", anyOf: READ.review, built: true },
       { href: "/findings", label: "Findings", icon: "flag", anyOf: READ.portal },
     ],
   },

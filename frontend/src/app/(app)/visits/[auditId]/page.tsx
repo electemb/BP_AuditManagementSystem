@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { NoAccess, Note, PageSkeleton } from "@/components/ui";
 import { authedApi } from "@/lib/api";
 import { PERMISSIONS, can, canAll, getProfile } from "@/lib/auth";
-import type { AuditVisit, MyExpenses } from "@/lib/scheduling-types";
+import type { AuditReview, AuditVisit, MyExpenses } from "@/lib/scheduling-types";
 import { AuditVisitScreen } from "./audit-visit-screen";
 
 export const metadata: Metadata = { title: "Visit" };
@@ -20,14 +20,17 @@ async function VisitContent({ params }: { params: Promise<{ auditId: string }> }
   if (canAll(profile, PERMISSIONS.readVisits) && canAll(profile, PERMISSIONS.readScheduling)) {
     redirect(`/audits/${encodeURIComponent(auditId)}?tab=visit`);
   }
-  const audit = await authedApi<AuditVisit>(`/visits/${encodeURIComponent(auditId)}`);
+  const [audit, review] = await Promise.all([
+    authedApi<AuditVisit>(`/visits/${encodeURIComponent(auditId)}`),
+    can(profile, PERMISSIONS.readReviews) ? authedApi<AuditReview>(`/reviews/${encodeURIComponent(auditId)}`) : null,
+  ]);
   if (!audit.ok) {
     return <Note kind="bad">{audit.problem.detail}</Note>;
   }
 
   // The auditor's claim form offers the audits they have arrived at.
   const claims = audit.data.can.addExpense ? await authedApi<MyExpenses>("/my-work/expenses") : null;
-  return <AuditVisitScreen audit={audit.data} claimAudits={claims?.ok ? claims.data.audits : []} />;
+  return <AuditVisitScreen audit={audit.data} review={review?.ok ? review.data : null} claimAudits={claims?.ok ? claims.data.audits : []} />;
 }
 
 export default function VisitPage({ params }: { params: Promise<{ auditId: string }> }) {

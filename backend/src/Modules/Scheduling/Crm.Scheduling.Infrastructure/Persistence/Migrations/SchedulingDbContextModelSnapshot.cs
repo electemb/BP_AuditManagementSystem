@@ -215,6 +215,67 @@ namespace Crm.Scheduling.Infrastructure.Persistence.Migrations
                     b.ToTable("audit_history", "scheduling");
                 });
 
+            modelBuilder.Entity("Crm.Scheduling.Domain.AuditReview", b =>
+                {
+                    b.Property<Guid>("AuditId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("audit_id");
+
+                    b.Property<string>("Comments")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("comments");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid?>("DraftFileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("draft_file_id");
+
+                    b.Property<string>("DraftFileName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("draft_file_name");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("note");
+
+                    b.Property<Guid>("ReviewerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reviewer_id");
+
+                    b.Property<DateTimeOffset>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.Property<Guid>("SentBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sent_by");
+
+                    b.Property<string>("Status")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<int>("TimesReturned")
+                        .HasColumnType("integer")
+                        .HasColumnName("times_returned");
+
+                    b.HasKey("AuditId")
+                        .HasName("pk_internal_reviews");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_internal_reviews_status");
+
+                    b.ToTable("internal_reviews", "scheduling");
+                });
+
             modelBuilder.Entity("Crm.Scheduling.Domain.AuditSchedule", b =>
                 {
                     b.Property<Guid>("AuditId")
@@ -470,6 +531,42 @@ namespace Crm.Scheduling.Infrastructure.Persistence.Migrations
                     b.ToTable("audit_offers", "scheduling");
                 });
 
+            modelBuilder.Entity("Crm.Scheduling.Domain.PortalRecord", b =>
+                {
+                    b.Property<Guid>("AuditId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("audit_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Link")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("link");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("reference");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("AuditId")
+                        .HasName("pk_portal_records");
+
+                    b.ToTable("portal_records", "scheduling");
+                });
+
             modelBuilder.Entity("Crm.Scheduling.Domain.Visit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -586,6 +683,16 @@ namespace Crm.Scheduling.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_audit_history_audits_audit_id");
                 });
 
+            modelBuilder.Entity("Crm.Scheduling.Domain.AuditReview", b =>
+                {
+                    b.HasOne("Crm.Scheduling.Domain.Audit", null)
+                        .WithOne()
+                        .HasForeignKey("Crm.Scheduling.Domain.AuditReview", "AuditId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_internal_reviews_audits_audit_id");
+                });
+
             modelBuilder.Entity("Crm.Scheduling.Domain.AuditSchedule", b =>
                 {
                     b.HasOne("Crm.Scheduling.Domain.Audit", null)
@@ -624,6 +731,16 @@ namespace Crm.Scheduling.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_audit_offers_audits_audit_id");
+                });
+
+            modelBuilder.Entity("Crm.Scheduling.Domain.PortalRecord", b =>
+                {
+                    b.HasOne("Crm.Scheduling.Domain.Audit", null)
+                        .WithOne()
+                        .HasForeignKey("Crm.Scheduling.Domain.PortalRecord", "AuditId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_portal_records_audits_audit_id");
                 });
 
             modelBuilder.Entity("Crm.Scheduling.Domain.Visit", b =>

@@ -10,6 +10,9 @@ public enum AuditEventKind
     Reassigned,
     InProgress,
     FieldworkDone,
+    UnderReview,
+    Returned,
+    ReviewApproved,
     Cancelled,
 }
 

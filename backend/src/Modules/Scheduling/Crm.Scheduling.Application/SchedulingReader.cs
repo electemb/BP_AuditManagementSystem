@@ -9,7 +9,7 @@ namespace Crm.Scheduling.Application;
 
 /// <summary>The names an audit is shown with, looked up once for a request.</summary>
 public sealed class AuditNames(
-    IReadOnlyDictionary<Guid, AuditSite> sites, IReadOnlyDictionary<string, string> schemes, IReadOnlyDictionary<Guid, (string Name, bool External, string Employment)> auditors)
+    IReadOnlyDictionary<Guid, AuditSite> sites, IReadOnlyDictionary<string, SchemeSummary> schemes, IReadOnlyDictionary<Guid, (string Name, bool External, string Employment)> auditors)
 {
     public AuditSite? Site(Audit audit) => sites.GetValueOrDefault(audit.FacilityId);
 
@@ -17,7 +17,12 @@ public sealed class AuditNames(
 
     public string Company(Audit audit) => Site(audit)?.CompanyName ?? "Company removed";
 
-    public string Scheme(Audit audit) => schemes.GetValueOrDefault(audit.SchemeCode, audit.SchemeCode);
+    public string Scheme(Audit audit) => SchemeOf(audit)?.Name ?? audit.SchemeCode;
+
+    public SchemeSummary? SchemeOf(Audit audit) => schemes.GetValueOrDefault(audit.SchemeCode);
+
+    /// <summary>Whether the scheme asks for an internal review before portal submission.</summary>
+    public bool ReviewNeeded(Audit audit) => SchemeOf(audit)?.ReviewRequired ?? true;
 
     public (string Name, bool External, string Employment) Auditor(Guid id) =>
         auditors.GetValueOrDefault(id, ("Auditor removed", false, string.Empty));
@@ -28,7 +33,7 @@ public sealed class SchedulingReader(ISchedulingFeed feed, ISchemeDirectory sche
 {
     public async Task<AuditNames> NamesAsync(IReadOnlyCollection<Audit> audits, IReadOnlyCollection<Guid> auditorIds, CancellationToken cancellationToken) => new(
         await feed.GetSitesAsync([.. audits.Select(a => a.FacilityId).Distinct()], cancellationToken),
-        (await schemes.ListAsync(cancellationToken)).ToDictionary(s => s.Code, s => s.Name),
+        (await schemes.ListAsync(cancellationToken)).ToDictionary(s => s.Code),
         auditorIds.Count == 0
             ? new Dictionary<Guid, (string, bool, string)>()
             : await roster.GetNamesAsync([.. auditorIds.Distinct()], cancellationToken));

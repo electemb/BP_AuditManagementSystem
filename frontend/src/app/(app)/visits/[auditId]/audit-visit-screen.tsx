@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { useToast } from "@/components/overlay";
-import { Button, DescriptionList, Icon, PageHead, Panel, Pill } from "@/components/ui";
+import { Button, DescriptionList, Icon, Note, PageHead, Panel, Pill } from "@/components/ui";
 import { formatDate, plural, relativeDay } from "@/lib/format";
-import type { AuditVisit, ExpenseAuditOption } from "@/lib/scheduling-types";
+import type { AuditReview, AuditVisit, ExpenseAuditOption } from "@/lib/scheduling-types";
 import { COMMUNICATION_LABELS } from "../../allocation/allocation-model";
+import { PortalLink, ReviewPanels, useReview } from "../../reviews/review-parts";
 import { AUDIT_STATUS_LABELS, metres, timeOf } from "../visit-model";
 import { VisitPanels } from "../visit-panels";
 import { CheckDialog, ExpenseForm, useOfficeDialogs } from "../visit-parts";
@@ -22,9 +23,10 @@ function dateText(audit: AuditVisit): React.ReactNode {
 }
 
 /** One audit with its visit: where and when the auditor arrived and left, and what they claimed. */
-export function AuditVisitScreen({ audit, claimAudits }: { audit: AuditVisit; claimAudits: ExpenseAuditOption[] }) {
+export function AuditVisitScreen({ audit, review, claimAudits }: { audit: AuditVisit; review: AuditReview | null; claimAudits: ExpenseAuditOption[] }) {
   const toast = useToast();
   const office = useOfficeDialogs();
+  const reviewing = useReview(review);
   const [own, setOwn] = useState<OwnDialog | null>(null);
   const { visit, can } = audit;
   const secret = audit.communication === "SemiAnnounced" || audit.communication === "Unannounced";
@@ -107,11 +109,20 @@ export function AuditVisitScreen({ audit, claimAudits }: { audit: AuditVisit; cl
                 Add expense
               </Button>
             ) : null}
+            {reviewing.actions}
           </>
         }
       />
       <div className="stack">
         {next}
+        {audit.status === "Returned" && review?.review ? (
+          <Note kind="warn" icon="rotate-ccw">
+            <p>
+              Returned by {review.review.reviewerName}: {review.review.comments}
+            </p>
+            <p>Correct the record on {review.portal.portalName}, then send it again.</p>
+          </Note>
+        ) : null}
         <Panel title="Audit">
           <DescriptionList
             items={[
@@ -121,14 +132,17 @@ export function AuditVisitScreen({ audit, claimAudits }: { audit: AuditVisit; cl
               ["Man-days", audit.manDays],
               ["Auditor", audit.auditorName ?? "Not chosen"],
               ["Venue", audit.address ?? "Not on file"],
+              ...(review?.portal.reference ? ([["Portal reference", <PortalLink key="p" portal={review.portal} />]] as [string, React.ReactNode][]) : []),
             ]}
           />
         </Panel>
 
+        {review?.review ? <ReviewPanels audit={review} model={reviewing} /> : null}
         <VisitPanels audit={audit} office={office} />
       </div>
 
       {office.element}
+      {reviewing.element}
       {own === "in" || own === "out" ? <CheckDialog site={audit} out={own === "out"} radius={audit.radiusMetres} onClose={close} onSaved={saved} /> : null}
       {own === "expense" ? <ExpenseForm audits={claimAudits} auditId={audit.auditId} today={audit.today} onClose={close} onSaved={saved} /> : null}
     </>

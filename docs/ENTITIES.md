@@ -284,7 +284,7 @@ Built as its own module (`backend/src/Modules/Scheduling`, schema `scheduling`).
 
 | Entity | Purpose | Key fields | Status |
 |---|---|---|---|
-| `audits` | One audit to deliver | number (`AUD-YYYY-NNNN`), proforma_id (unique), agreement_id, quotation_id, enrollment_id, company_id, paying_company_id, facility_id, scheme_code, man_days, status (ReadyToSchedule / Scheduled / InProgress / FieldworkDone / Cancelled), communication (Announced / SemiAnnounced / Unannounced), window_from, window_to, client_confirmed, has_date, auditor_id, assigned_at | Built |
+| `audits` | One audit to deliver | number (`AUD-YYYY-NNNN`), proforma_id (unique), agreement_id, quotation_id, enrollment_id, company_id, paying_company_id, facility_id, scheme_code, man_days, status (ReadyToSchedule / Scheduled / InProgress / FieldworkDone / UnderReview / Returned / Cancelled), communication (Announced / SemiAnnounced / Unannounced), window_from, window_to, client_confirmed, has_date, auditor_id, assigned_at | Built |
 | `audit_schedule_restricted` | The first day on site, apart from the audit so that it can be guarded on its own | audit_id, first_day | Built |
 | `audit_schedule_history_restricted` | Changes to the first day, kept out of the general audit log | audit_id, old_day, new_day, changed_by, changed_at | Built |
 | `audit_offers` | A request to an auditor to take the audit, or a direct assignment | number (`OF-NNNN`), audit_id, auditor_id, fee, status (Offered / Accepted / Declined / Expired / Withdrawn), sent_on, expires_at, note, sent_by (Email, WhatsApp), reply_channel, reason, conflict_confirmed, responded_at, created_by | Built |
@@ -293,8 +293,9 @@ Built as its own module (`backend/src/Modules/Scheduling`, schema `scheduling`).
 | `expenses` | What an auditor claims for a visit | number (`EX-NNNN`), audit_id, auditor_id, type (Travel / Food / Lodging), from, to, kilometres, spent_on, amount, description, receipt_file_id, receipt_file_name, status (Submitted / Approved / Rejected), reason, decided_by, decided_at | Built |
 | `number_counters` | The next audit, offer and expense number | series, year, last | Built |
 | `audit_date_proposal` | Dates offered to the client of an announced audit | audit_id, proposed_dates, confirmed_date, confirmed_at | Planned |
-| `audit_history` | Each step in the life of an audit, including reschedules and cancellations. Never holds a date | audit_id, kind (ReadyToSchedule / Scheduled / Rescheduled / Reassigned / InProgress / FieldworkDone / Cancelled), detail, requested_by, charge, at | Built |
-| `internal_review` | The reviewer's check before portal submission | audit_id, reviewer_id, decision (Approved / Returned), comments, decided_at | Planned |
+| `audit_history` | Each step in the life of an audit, including reschedules and cancellations. Never holds a date | audit_id, kind (ReadyToSchedule / Scheduled / Rescheduled / Reassigned / InProgress / FieldworkDone / UnderReview / Returned / ReviewApproved / Cancelled), detail, requested_by, charge, at | Built |
+| `portal_records` | Where the audit's record is on the scheme portal | audit_id, reference, link, updated_by, created_at, updated_at | Built |
+| `internal_reviews` | The Reviewer's check before portal submission, one for each audit | audit_id, reviewer_id, status (InReview / Returned / Approved), sent_at, sent_by, note, draft_file_id, draft_file_name, times_returned, comments, decided_at | Built |
 
 Rules in the code:
 
@@ -317,19 +318,26 @@ Rules in the code:
 - Operations (`visits.update` with scope All) confirm a visit for an auditor without signal: arrival date and time, not in the future, and a reason. The first day of the audit moves to the arrival date, and the move is kept in the restricted history. They can also end the visit for the auditor, with a reason.
 - An expense is claimed by the auditor of the audit, after they have arrived, with a receipt (PDF, JPG or PNG, up to 10 MB), a date that is not in the future and an amount of at least 1. Travel also needs the two places, and may give the distance. Operations (`expenses.approve`) approve or reject; a decision is final, a rejection needs a reason, and the auditor claims again. Approving several skips those already decided.
 - The visits list needs `visits.read` with scope All (Admin, Operations, Reviewer) and the expenses list `expenses.read` with scope All (Admin, Operations, Finance). An auditor sees only their own visits, claims and receipts; another auditor's audit does not exist for them.
+- After fieldwork, and again after a return, the auditor of the audit or Operations (`portal.update`, scope Own or All) save the portal reference and link. The link must be a web address without a user name or password in it. The reference is needed before the audit can be sent for review.
+- Sending names an active Reviewer who is not the auditor of the audit, with an optional note and draft report (PDF, JPG or PNG, up to 10 MB), and makes the audit UnderReview. A scheme with `review_required` off is not sent.
+- Any Reviewer (`review.approve`) may decide, not only the one named, except the auditor of the audit. Approving needs all five quality checks. Returning needs a reason and makes the audit Returned. An approved audit stays UnderReview until its submission on the portal is recorded.
+- A returned audit is sent again on the same review. The earlier draft is no longer linked; earlier rounds are in the history.
+- The review list needs `review.read` with scope All (Admin, Operations, Reviewer). An auditor sees the review of their own audits. Readers of the history without `review.read` see that an audit was sent, returned or approved, but not the names or words in those entries.
 - Rotation and overlapping days count audits that are in progress or done, not only those still scheduled.
 - Rights need scope All. `scheduling.update` sets dates, `offers.create` offers and assigns, `offers.update` reminds, withdraws and removes. Admin holds only the read rights. The Allocation and Offers screens need `offers.read`, which Sales, Finance and the Reviewer do not hold.
 
-Still to do here: the client's date confirmation link, notifications for offers and replies, expiry on a timer, billing the charge of a reschedule or cancellation, the payable raised when fieldwork ends, a selfie at check-in, internal review, and a separate database role for the restricted tables.
+Still to do here: the client's date confirmation link, notifications for offers and replies, expiry on a timer, billing the charge of a reschedule or cancellation, the payable raised when fieldwork ends, a selfie at check-in, recording the submission on the portal, and a separate database role for the restricted tables.
 
 ### 4.11 `portals`: schemes and tracking
 
+The scheme catalogue is built as a table `schemes`, filled by the seed: code, names, portal name and address, and `review_required` (on for SMETA and Higg FEM, off for SLCP). The rest is planned.
+
 | Entity | Purpose | Key fields | Status |
 |---|---|---|---|
-| `scheme` | An audit standard, set up by Admin | name, portal_name, portal_url, required_qualification, review_required, report_storage_allowed, facility_id_label, late_after_days, status | Planned |
+| `scheme` | An audit standard, set up by Admin | name, portal_name, portal_url, required_qualification, review_required, report_storage_allowed, facility_id_label, late_after_days, status | In part |
 | `scheme_stage` | The portal stages of a scheme, in order | scheme_id, name, sort_order | Planned |
 | `scheme_severity` | Finding severities and their default due days | scheme_id, name, default_due_days | Planned |
-| `portal_record` | The audit's record on the portal | audit_id, reference, link, current_stage_id, submitted_on, published_on, report_file_id | Planned |
+| `portal_record` | The audit's progress on the portal. Its reference and link are built in `scheduling.portal_records` | audit_id, current_stage_id, submitted_on, published_on, report_file_id | Planned |
 | `portal_stage_history` | When each stage was reached | portal_record_id, stage_id, reached_on, updated_by | Planned |
 | `report_release` | Release of the report to the client | audit_id, method (StoredReportLink / PortalNotice), released_at, released_by | Planned |
 | `finding` | A non-conformity tracked to closure | audit_id, portal_reference, title, severity, due_on, status (Open / Submitted / Closed), closed_on | Planned |
@@ -373,7 +381,7 @@ This is out of scope for now, but the model above already allows for it:
 
 | # | Question | Effect |
 |---|---|---|
-| 1 | The UI prototype lets an auditor upload finding evidence and lets a reviewer check uploaded documents one by one. The SRS says both stay on the portal. Which is right? | If the prototype is right, add `finding_evidence` and `review_document` (each with a `file_id`, a status and who checked it) |
+| 1 | For internal review this is settled: the second prototype has five quality checks and one optional draft report, and no check of single documents. Still open for findings: the first UI prototype lets an auditor upload finding evidence and lets a reviewer check uploaded documents one by one. The SRS says both stay on the portal. Which is right? | If the prototype is right, add `finding_evidence` and `review_document` (each with a `file_id`, a status and who checked it) |
 | 2 | Settled: the second prototype (`docs/html/Blue_Planet_Audit_CRM.html`) is followed. It has no delete, and Admin reads most modules, edits enrollments and the auditor pool, and runs administration | The seeded permission matrix |
 | 3 | Will one customer login act for several companies (for example a brand that pays for many factories)? | If yes, `contact.user_id` becomes a `customer_membership` table (user, company, role) |
 | 4 | Will the consultancy also advise the factories it audits (D3)? | If yes, add `advisory_engagement` and an eligibility rule that blocks auditing an advised facility |

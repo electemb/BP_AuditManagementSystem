@@ -7,7 +7,7 @@ public interface ISchedulingUnitOfWork
     Task SaveChangesAsync(CancellationToken cancellationToken);
 
     /// <summary>
-    /// Saves, unless someone else saved the same new rows a moment earlier. In that case the
+    /// Saves, unless someone else saved the same new rows, or decided the same review, a moment earlier. In that case the
     /// pending changes are dropped and false is returned.
     /// </summary>
     Task<bool> TrySaveNewAsync(CancellationToken cancellationToken);
@@ -97,4 +97,21 @@ public interface IExpenseRepository
     Task<IReadOnlyList<Expense>> ListForAuditAsync(Guid auditId, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<Expense>> ListForAuditorAsync(Guid auditorId, CancellationToken cancellationToken);
+}
+
+/// <summary>The portal record and the internal review of an audit. There is at most one of each.</summary>
+public interface IReviewRepository
+{
+    void Add(AuditReview review);
+
+    void Add(PortalRecord record);
+
+    /// <summary>The review of one audit, tracked.</summary>
+    Task<AuditReview?> FindAsync(Guid auditId, CancellationToken cancellationToken);
+
+    /// <summary>The portal record of one audit, tracked.</summary>
+    Task<PortalRecord?> FindPortalAsync(Guid auditId, CancellationToken cancellationToken);
+
+    /// <summary>Every review, latest sent first. Read-only.</summary>
+    Task<IReadOnlyList<AuditReview>> ListAsync(CancellationToken cancellationToken);
 }

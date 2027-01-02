@@ -38,9 +38,9 @@ public static class DependencyInjection
         }
 
         db.Schemes.AddRange(
-            Scheme.Create("SMETA", "Sedex SMETA", "Sedex", "https://www.sedex.com", "Sedex site reference", SchemeStatus.Live, 1),
-            Scheme.Create("HIGG", "Higg FEM", "Worldly", "https://worldly.io", "Worldly facility ID", SchemeStatus.Live, 2),
-            Scheme.Create("SLCP", "SLCP", "Gateway", "https://slconvergence.org", "Facility ID", SchemeStatus.Draft, 3));
+            Scheme.Create("SMETA", "Sedex SMETA", "Sedex", "https://www.sedex.com", "Sedex site reference", true, SchemeStatus.Live, 1),
+            Scheme.Create("HIGG", "Higg FEM", "Worldly", "https://worldly.io", "Worldly facility ID", true, SchemeStatus.Live, 2),
+            Scheme.Create("SLCP", "SLCP", "Gateway", "https://slconvergence.org", "Facility ID", false, SchemeStatus.Draft, 3));
         await db.SaveChangesAsync(cancellationToken);
     }
 }

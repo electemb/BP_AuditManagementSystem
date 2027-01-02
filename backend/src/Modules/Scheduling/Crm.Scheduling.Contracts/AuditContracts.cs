@@ -1,7 +1,7 @@
 namespace Crm.Scheduling.Contracts;
 
 /// <summary>One audit on the list of all audits.</summary>
-/// <param name="Status">ReadyToSchedule, Scheduled, InProgress, FieldworkDone or Cancelled.</param>
+/// <param name="Status">ReadyToSchedule, Scheduled, InProgress, FieldworkDone, UnderReview, Returned or Cancelled.</param>
 /// <param name="Date">The dates as the reader may see them.</param>
 public sealed record AuditListItem(
     Guid AuditId,
@@ -44,8 +44,10 @@ public sealed record AuditFacility(
 /// <param name="Decision">Go, GoWithConditions or NoGo. Null while it is open.</param>
 public sealed record AuditResearch(string Risk, string? Decision, string? Conditions);
 
-/// <param name="Kind">ReadyToSchedule, Scheduled, Rescheduled, Reassigned, InProgress, FieldworkDone or Cancelled.</param>
-/// <param name="Detail">Left out of a reschedule for a reader who may not know the date, because the reason may name it.</param>
+/// <param name="Kind">ReadyToSchedule, Scheduled, Rescheduled, Reassigned, InProgress, FieldworkDone, UnderReview, Returned, ReviewApproved or Cancelled.</param>
+/// <param name="Detail">
+/// Left out when a reason may name a date the reader may not know, and of the internal review for a reader without access to it.
+/// </param>
 /// <param name="Charge">What Finance is to bill. Null when there is none, or the reader does not work with billing.</param>
 public sealed record AuditHistoryLine(string Kind, string? Detail, string? RequestedBy, decimal? Charge, DateTimeOffset At);
 
@@ -54,6 +56,7 @@ public sealed record AuditRights(bool Allocate, bool Reschedule, bool Reassign, 
 /// <summary>One audit from payment to closure.</summary>
 /// <param name="Edit">The dates for the reschedule form. Null when none are set, or the reader may not see them.</param>
 /// <param name="Offers">Null when the reader may not see offers.</param>
+/// <param name="ReviewNeeded">The scheme asks for an internal review before portal submission.</param>
 /// <param name="Research">Null when the reader may not see research, or there is none.</param>
 public sealed record AuditDetail(
     Guid AuditId,
@@ -69,6 +72,7 @@ public sealed record AuditDetail(
     string? AuditorEmployment,
     bool ClientConfirmed,
     int TimesRescheduled,
+    bool ReviewNeeded,
     AuditFacility Facility,
     AuditLinks Links,
     AuditResearch? Research,

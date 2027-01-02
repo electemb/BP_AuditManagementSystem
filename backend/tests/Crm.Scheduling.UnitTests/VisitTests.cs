@@ -170,4 +170,36 @@ public sealed class VisitTests
         Assert.Empty(CalendarService.BusyFor(Auditor, [Booked(CommunicationType.Unannounced)], admin));
         Assert.Empty(CalendarService.BusyFor(Guid.NewGuid(), semi, admin));
     }
+
+    [Fact]
+    public void A_review_follows_fieldwork_and_can_be_sent_again_after_a_return()
+    {
+        var audit = Booked();
+        Assert.False(audit.SendForReview("Suresh", Now));
+        audit.Arrive(Now);
+        audit.FinishFieldwork(Now);
+        Assert.True(audit.SendForReview("Suresh", Now));
+        Assert.True(audit.DateIsOpen);
+        Assert.False(audit.SendForReview("Suresh", Now));
+        Assert.True(audit.ReturnFromReview("Attach the evidence", Now));
+        Assert.True(audit is { Status: AuditStatus.Returned, AwaitsSubmission: true, DateIsOpen: true, CanCancel: false });
+        Assert.False(audit.ReturnFromReview("Again", Now));
+
+        var review = new AuditReview(audit.Id, new ReviewSubmission(User, " ", Guid.NewGuid(), "draft.pdf"), Auditor, Now);
+        Assert.Null(review.Note);
+        Assert.False(review.SendAgain(new ReviewSubmission(User, null, null, null), Auditor, Now));
+        Assert.True(review.Return("Attach the evidence", User, Now));
+        Assert.False(review.Approve(null, User, Now));
+        Assert.True(review.SendAgain(new ReviewSubmission(User, null, null, null), Auditor, Now));
+        Assert.True(review is { Status: ReviewStatus.InReview, TimesReturned: 1, DraftFileId: null, Comments: null });
+        Assert.True(review.Approve(null, User, Now));
+    }
+
+    [Theory]
+    [InlineData("https://www.sedex.com/audits/1", true)]
+    [InlineData("www.sedex.com", false)]
+    [InlineData("javascript:alert(1)", false)]
+    [InlineData("https://me:secret@www.sedex.com", false)]
+    [InlineData(null, false)]
+    public void A_portal_link_is_a_web_address_without_a_password(string? link, bool valid) => Assert.Equal(valid, PortalRecord.IsLink(link));
 }

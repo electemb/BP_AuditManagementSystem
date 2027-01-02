@@ -174,6 +174,9 @@ public sealed class AuditService(
     private static bool MayNameDate(AuditEvent step) =>
         step.Kind == AuditEventKind.Rescheduled || (step.Kind == AuditEventKind.Reassigned && step.Detail != NotFreeReason);
 
+    private static bool IsReview(AuditEvent step) =>
+        step.Kind is AuditEventKind.UnderReview or AuditEventKind.Returned or AuditEventKind.ReviewApproved;
+
     private async Task WithdrawOffersAsync(Guid auditId, string reason, CancellationToken cancellationToken)
     {
         foreach (var offer in await offers.ListForAuditAsync(auditId, cancellationToken))
@@ -195,13 +198,15 @@ public sealed class AuditService(
         var billing = await access.MayAsync(Permissions.Billing.Read, cancellationToken);
         var research = await access.MayAsync(Permissions.Research.Read, cancellationToken);
 
+        var reviews = await access.MayAsync(Permissions.Review.Read, cancellationToken);
+
         var sees = rights.SeesDateOf(found);
         var site = names.Site(found);
         var auditor = found.AuditorId is { } id ? names.Auditor(id) : ((string Name, bool External, string Employment)?)null;
         return new AuditDetail(
             found.Id, found.Number, found.Status.ToString(), names.Company(found), names.Scheme(found), found.Communication?.ToString(),
             SchedulingReader.DateView(found, rights), found.ManDays, found.AuditorId, auditor?.Name, auditor?.Employment,
-            found.ClientConfirmed, history.Count(e => e.Kind == AuditEventKind.Rescheduled),
+            found.ClientConfirmed, history.Count(e => e.Kind == AuditEventKind.Rescheduled), names.ReviewNeeded(found),
             new AuditFacility(
                 found.FacilityId, names.Facility(found), found.CompanyId, site?.CompanyLegalName ?? names.Company(found), site?.Address,
                 background?.Workers ?? 0, background?.Processes ?? [],
@@ -218,7 +223,7 @@ public sealed class AuditService(
             made?.Select(o => SchedulingReader.ToLine(o, found, names)).ToList(),
             [
                 .. history.Select(e => new AuditHistoryLine(
-                    e.Kind.ToString(), sees || !MayNameDate(e) ? e.Detail : null, e.RequestedBy, billing ? e.Charge : null, e.At)),
+                    e.Kind.ToString(), (sees || !MayNameDate(e)) && (reviews || !IsReview(e)) ? e.Detail : null, e.RequestedBy, billing ? e.Charge : null, e.At)),
             ],
             rights.SetDates ? SchedulingReader.EditView(found, rights) : null,
             [.. (site?.ClosedPeriods ?? []).Select(c => new ClosedDays(c.From, c.To, c.Reason))],

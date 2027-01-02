@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { DescriptionList, Empty, LinkButton, NoAccess, Note, PageHead, PageSkeleton, Pill } from "@/components/ui";
+import { DescriptionList, Empty, Icon, LinkButton, NoAccess, Note, PageHead, PageSkeleton, Panel, Pill } from "@/components/ui";
 import { authedApi } from "@/lib/api";
 import { getProfile, isAuditor } from "@/lib/auth";
 import { formatDate, plural, relativeDay } from "@/lib/format";
 import type { MyAudit, MyWork } from "@/lib/scheduling-types";
+import { AUDIT_STATUS_LABELS } from "../visits/visit-model";
 import { COMMUNICATION_LABELS } from "../allocation/allocation-model";
 import { BookedActions } from "./booked-actions";
 
@@ -24,7 +25,7 @@ async function BookedContent() {
     return <Note kind="bad">{work.problem.detail}</Note>;
   }
 
-  const { booked, conductAccepted, today, checkInRadiusMetres } = work.data;
+  const { booked, toComplete, conductAccepted, today, checkInRadiusMetres } = work.data;
   return (
     <>
       <PageHead
@@ -86,6 +87,25 @@ async function BookedContent() {
             </Empty>
           </div>
         )}
+        {toComplete.length ? (
+          <Panel title="Needs your update" raw>
+            <div className="li">
+              {toComplete.map((audit) => (
+                <Link key={audit.auditId} href={`/visits/${audit.auditId}`} style={{ flexWrap: "wrap" }}>
+                  <span className="cell" style={{ flex: "1 1 200px" }}>
+                    <b>{audit.facilityName}</b>
+                    <small>
+                      {audit.companyName}, {audit.schemeName}
+                    </small>
+                  </span>
+                  <span className="num nw">{formatDate(audit.firstDay)}</span>
+                  <Pill>{AUDIT_STATUS_LABELS[audit.status]}</Pill>
+                  <Icon name="chevron-right" />
+                </Link>
+              ))}
+            </div>
+          </Panel>
+        ) : null}
       </div>
     </>
   );

@@ -35,20 +35,15 @@ public sealed class MyWorkService(
         var mine = await offers.ListForAuditorAsync(me.Id, cancellationToken);
         var booked = await audits.ListBookedAsync(me.Id, cancellationToken);
         var offered = (await audits.FindManyAsync([.. mine.Select(o => o.AuditId).Distinct()], cancellationToken)).ToDictionary(a => a.Id);
-        var names = await reader.NamesAsync([.. offered.Values, .. booked], [], cancellationToken);
+        var toComplete = (await audits.ListForAuditorAsync(me.Id, cancellationToken))
+            .Where(a => a.AwaitsSubmission || a.Status == AuditStatus.UnderReview)
+            .ToList();
+        var names = await reader.NamesAsync([.. offered.Values, .. booked, .. toComplete], [], cancellationToken);
 
         return new MyWorkResponse(
             [.. mine.Where(o => offered.ContainsKey(o.AuditId)).Select(o => ToLine(o, offered[o.AuditId], me, names))],
-            [
-                .. booked.Where(a => a.Schedule is not null).OrderBy(a => a.Schedule!.FirstDay).Select(a =>
-                {
-                    var site = names.Site(a);
-                    return new MyAuditLine(
-                        a.Id, a.Number, names.Facility(a), names.Company(a), names.Scheme(a), site?.Address, site?.Latitude, site?.Longitude,
-                        a.Communication?.ToString() ?? nameof(CommunicationType.Announced), a.Schedule!.FirstDay, a.LastDayFrom(a.Schedule.FirstDay),
-                        a.ManDays, a.Status.ToString());
-                }),
-            ],
+            [.. booked.Where(a => a.Schedule is not null).OrderBy(a => a.Schedule!.FirstDay).Select(a => ToLine(a, names))],
+            [.. toComplete.Where(a => a.Schedule is not null).OrderByDescending(a => a.Schedule!.FirstDay).Select(a => ToLine(a, names))],
             me.External,
             me.ConductAccepted,
             me.BaseCity,
@@ -144,6 +139,15 @@ public sealed class MyWorkService(
         }
 
         return await audits.FindAsync(offer.AuditId, cancellationToken) is { } found ? (offer, found, me) : SchedulingErrors.AuditNotFound;
+    }
+
+    private static MyAuditLine ToLine(Audit found, AuditNames names)
+    {
+        var site = names.Site(found);
+        return new MyAuditLine(
+            found.Id, found.Number, names.Facility(found), names.Company(found), names.Scheme(found), site?.Address, site?.Latitude, site?.Longitude,
+            found.Communication?.ToString() ?? nameof(CommunicationType.Announced), found.Schedule!.FirstDay, found.LastDayFrom(found.Schedule.FirstDay),
+            found.ManDays, found.Status.ToString());
     }
 
     private static MyOfferLine ToLine(Offer offer, Audit found, RosterAuditor me, AuditNames names)

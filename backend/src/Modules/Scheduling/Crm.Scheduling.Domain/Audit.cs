@@ -9,8 +9,14 @@ public enum AuditStatus
     /// <summary>The auditor has arrived at the facility.</summary>
     InProgress,
 
-    /// <summary>The auditor has left the facility. The report and review come next.</summary>
+    /// <summary>The auditor has left the facility. The portal record and review come next.</summary>
     FieldworkDone,
+
+    /// <summary>With a Reviewer, or approved and not yet submitted on the portal.</summary>
+    UnderReview,
+
+    /// <summary>Sent back by the Reviewer. The auditor corrects the record and sends it again.</summary>
+    Returned,
     Cancelled,
 }
 
@@ -119,7 +125,11 @@ public sealed class Audit
     public bool IsSecret => HasDate && Communication is CommunicationType.SemiAnnounced or CommunicationType.Unannounced;
 
     /// <summary>Once the auditor has arrived, the day is no longer a secret to anyone who can see the audit.</summary>
-    public bool DateIsOpen => Status is AuditStatus.InProgress or AuditStatus.FieldworkDone;
+    public bool DateIsOpen =>
+        Status is AuditStatus.InProgress or AuditStatus.FieldworkDone or AuditStatus.UnderReview or AuditStatus.Returned;
+
+    /// <summary>Fieldwork is done and the auditor is completing the record, for the first time or after a return.</summary>
+    public bool AwaitsSubmission => Status is AuditStatus.FieldworkDone or AuditStatus.Returned;
 
     public static string NumberFor(int year, int sequence) =>
         string.Create(System.Globalization.CultureInfo.InvariantCulture, $"AUD-{year}-{sequence:D4}");
@@ -307,6 +317,39 @@ public sealed class Audit
         UpdatedAt = now;
         Record(AuditEventKind.FieldworkDone, reason ?? "Checked out", now);
         return true;
+    }
+
+    public bool SendForReview(string reviewerName, DateTimeOffset now)
+    {
+        if (!AwaitsSubmission)
+        {
+            return false;
+        }
+
+        Status = AuditStatus.UnderReview;
+        UpdatedAt = now;
+        Record(AuditEventKind.UnderReview, $"Sent to {reviewerName}", now);
+        return true;
+    }
+
+    public bool ReturnFromReview(string reason, DateTimeOffset now)
+    {
+        if (Status != AuditStatus.UnderReview)
+        {
+            return false;
+        }
+
+        Status = AuditStatus.Returned;
+        UpdatedAt = now;
+        Record(AuditEventKind.Returned, reason, now);
+        return true;
+    }
+
+    /// <summary>The audit stays under review until it is submitted on the portal.</summary>
+    public void RecordReviewApproval(string? comments, DateTimeOffset now)
+    {
+        UpdatedAt = now;
+        Record(AuditEventKind.ReviewApproved, comments, now);
     }
 }
 

@@ -115,3 +115,19 @@ internal sealed class ExpenseRepository(SchedulingDbContext db) : IExpenseReposi
     public async Task<IReadOnlyList<Expense>> ListForAuditorAsync(Guid auditorId, CancellationToken cancellationToken) =>
         await db.Expenses.AsNoTracking().Where(e => e.AuditorId == auditorId).OrderByDescending(e => e.CreatedAt).ToListAsync(cancellationToken);
 }
+
+internal sealed class ReviewRepository(SchedulingDbContext db) : IReviewRepository
+{
+    public void Add(AuditReview review) => db.Reviews.Add(review);
+
+    public void Add(PortalRecord record) => db.PortalRecords.Add(record);
+
+    public Task<AuditReview?> FindAsync(Guid auditId, CancellationToken cancellationToken) =>
+        db.Reviews.SingleOrDefaultAsync(r => r.AuditId == auditId, cancellationToken);
+
+    public Task<PortalRecord?> FindPortalAsync(Guid auditId, CancellationToken cancellationToken) =>
+        db.PortalRecords.SingleOrDefaultAsync(r => r.AuditId == auditId, cancellationToken);
+
+    public async Task<IReadOnlyList<AuditReview>> ListAsync(CancellationToken cancellationToken) =>
+        await db.Reviews.AsNoTracking().OrderByDescending(r => r.SentAt).ToListAsync(cancellationToken);
+}

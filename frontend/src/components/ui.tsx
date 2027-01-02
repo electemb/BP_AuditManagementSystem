@@ -46,9 +46,9 @@ function tone(value: Tone, statuses: string) {
   for (const status of statuses.split("|")) TONES[status] = value;
 }
 tone("ok", "Active|On|Verified|Granted|Completed|Confirmed|Valid|Live|Available|Approved|Go|Converted|Accepted|Signed|Paid|Settled|Registered|Scheduled");
-tone("warn", "Onboarding|Pending|Off|Suspended|On hold|Expiring|Due soon|Open|Go with conditions|Medium|Awaiting approval|Negotiation|Awaiting client|Expired|Part paid|Unpaid|Unannounced");
+tone("warn", "Onboarding|Pending|Off|Suspended|On hold|Expiring|Due soon|Open|Go with conditions|Medium|Awaiting approval|Negotiation|Awaiting client|Expired|Part paid|Unpaid|Unannounced|Returned");
 tone("bad", "Ended|Overdue|Rejected|Declined|Withdrawn|Cancelled|No-go|High|Lost");
-tone("info", "Full time|Internal|Employee|Submitted|Sent|Under research|In progress|Contacted|Offered|Semi-announced");
+tone("info", "Full time|Internal|Employee|Submitted|Sent|Under research|In progress|Contacted|Offered|Semi-announced|Under review|In review");
 tone("vio", "Freelancer|External|Auditor|Customer");
 tone("teal", "Announced|Contract|Ready to schedule|Fieldwork done");
 

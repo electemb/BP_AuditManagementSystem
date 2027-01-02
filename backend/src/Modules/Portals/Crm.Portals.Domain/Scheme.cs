@@ -34,12 +34,15 @@ public sealed class Scheme
     /// <summary>What the portal calls a facility's ID, for example "Sedex site reference".</summary>
     public string FacilityIdLabel { get; private set; } = string.Empty;
 
+    /// <summary>An internal review comes before portal submission (SRS FR-PRT-01).</summary>
+    public bool ReviewRequired { get; private set; }
+
     public SchemeStatus Status { get; private set; }
 
     public int SortOrder { get; private set; }
 
     public static Scheme Create(
-        string code, string name, string portalName, string portalUrl, string facilityIdLabel, SchemeStatus status, int sortOrder) =>
+        string code, string name, string portalName, string portalUrl, string facilityIdLabel, bool reviewRequired, SchemeStatus status, int sortOrder) =>
         new()
         {
             Id = Guid.CreateVersion7(),
@@ -48,6 +51,7 @@ public sealed class Scheme
             PortalName = portalName.Trim(),
             PortalUrl = portalUrl.Trim(),
             FacilityIdLabel = facilityIdLabel.Trim(),
+            ReviewRequired = reviewRequired,
             Status = status,
             SortOrder = sortOrder,
         };

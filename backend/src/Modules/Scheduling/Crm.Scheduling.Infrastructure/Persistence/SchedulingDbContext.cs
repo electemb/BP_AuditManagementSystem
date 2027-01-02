@@ -31,6 +31,10 @@ public sealed class SchedulingDbContext(DbContextOptions<SchedulingDbContext> op
 
     public DbSet<Expense> Expenses => Set<Expense>();
 
+    public DbSet<PortalRecord> PortalRecords => Set<PortalRecord>();
+
+    public DbSet<AuditReview> Reviews => Set<AuditReview>();
+
     public DbSet<AllocationSettings> Settings => Set<AllocationSettings>();
 
     internal DbSet<NumberCounter> Counters => Set<NumberCounter>();
@@ -45,7 +49,9 @@ public sealed class SchedulingDbContext(DbContextOptions<SchedulingDbContext> op
             await SaveChangesAsync(cancellationToken);
             return true;
         }
-        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (DbUpdateException exception) when (
+            exception is DbUpdateConcurrencyException
+            || exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             ChangeTracker.Clear();
             return false;
@@ -67,6 +73,7 @@ public sealed class SchedulingDbContext(DbContextOptions<SchedulingDbContext> op
             audit.Ignore(a => a.IsSecret);
             audit.Ignore(a => a.DateIsOpen);
             audit.Ignore(a => a.CanCancel);
+            audit.Ignore(a => a.AwaitsSubmission);
             audit.HasIndex(a => a.Number).IsUnique();
             audit.HasIndex(a => a.ProformaId).IsUnique();
             audit.HasIndex(a => a.Status);
@@ -154,6 +161,31 @@ public sealed class SchedulingDbContext(DbContextOptions<SchedulingDbContext> op
             expense.HasIndex(e => e.AuditorId);
             expense.HasIndex(e => e.Status);
             expense.HasOne<Audit>().WithMany().HasForeignKey(e => e.AuditId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PortalRecord>(record =>
+        {
+            record.ToTable("portal_records");
+            record.HasKey(r => r.AuditId);
+            record.Property(r => r.AuditId).ValueGeneratedNever();
+            record.Property(r => r.Reference).HasMaxLength(PortalRecord.ReferenceMaxLength);
+            record.Property(r => r.Link).HasMaxLength(PortalRecord.LinkMaxLength);
+            record.HasOne<Audit>().WithOne().HasForeignKey<PortalRecord>(r => r.AuditId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<AuditReview>(review =>
+        {
+            review.ToTable("internal_reviews");
+            review.HasKey(r => r.AuditId);
+            review.Property(r => r.AuditId).ValueGeneratedNever();
+
+            // Two Reviewers can decide at the same moment. Only the first decision is kept.
+            review.Property(r => r.Status).HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
+            review.Property(r => r.Note).HasMaxLength(AuditReview.NoteMaxLength);
+            review.Property(r => r.DraftFileName).HasMaxLength(AuditReview.FileNameMaxLength);
+            review.Property(r => r.Comments).HasMaxLength(AuditEvent.DetailMaxLength);
+            review.HasIndex(r => r.Status);
+            review.HasOne<Audit>().WithOne().HasForeignKey<AuditReview>(r => r.AuditId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<AllocationSettings>(settings =>
