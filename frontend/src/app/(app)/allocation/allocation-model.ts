@@ -10,14 +10,14 @@ export const COMMUNICATION_LABELS: Record<Communication, string> = {
 export const SEND_CHANNELS = ["In-app", "Email", "WhatsApp"];
 export const EXPIRY_CHOICES = [24, 48, 72];
 
-/** "12 Jan" from a date: short, for a range inside a badge. */
-export const shortDay = (iso: string) => formatDate(iso).slice(0, 6);
-
 export const rangeText = (date: AuditDateView) => (date.windowFrom && date.windowTo ? `${formatDate(date.windowFrom)} to ${formatDate(date.windowTo)}` : null);
 
 export type DateValues = { communication: string; windowFrom: string; windowTo: string; firstDay: string; clientConfirmed: boolean };
 
-export function dateValues(audit: AllocationDetail): DateValues {
+/** What the date form needs to know about an audit. */
+export type DateSubject = Pick<AllocationDetail, "edit" | "today" | "manDays" | "closedDays"> & { can: { setSecretDates: boolean } };
+
+export function dateValues(audit: DateSubject): DateValues {
   return {
     communication: audit.edit?.communication ?? "",
     windowFrom: audit.edit?.windowFrom ?? "",
@@ -33,7 +33,7 @@ const addDays = (iso: string, days: number) => {
   return date.toISOString().slice(0, 10);
 };
 
-export function checkDates(values: DateValues, audit: AllocationDetail): Record<string, string> {
+export function checkDates(values: DateValues, audit: DateSubject): Record<string, string> {
   const errors: Record<string, string> = {};
   const secret = values.communication === "SemiAnnounced" || values.communication === "Unannounced";
   if (!values.communication) errors.communication = "Select how the client is told.";

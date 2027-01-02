@@ -257,3 +257,77 @@ export type MyVisits = { onSite: MyVisit[]; due: MyVisit[]; next: MyVisit | null
 export type ExpenseAuditOption = { auditId: string; facilityName: string; number: string; firstDay: string };
 
 export type MyExpenses = { items: ExpenseLine[]; audits: ExpenseAuditOption[]; today: string };
+
+// ---------- All audits and the calendar ----------
+
+export type AuditListItem = {
+  auditId: string;
+  number: string;
+  companyName: string;
+  facilityName: string;
+  schemeName: string;
+  communication: Communication | null;
+  date: AuditDateView;
+  auditorId: string | null;
+  auditorName: string | null;
+  manDays: number;
+  status: AuditStatus;
+};
+
+export type AuditList = { items: AuditListItem[]; canUpdate: boolean };
+
+export type LinkedRecord = { id: string; number: string; status: string | null };
+
+export type AuditEventKind = "ReadyToSchedule" | "Scheduled" | "Rescheduled" | "Reassigned" | "InProgress" | "FieldworkDone" | "Cancelled";
+
+export type AuditHistoryLine = { kind: AuditEventKind; detail: string | null; requestedBy: string | null; charge: number | null; at: string };
+
+/** One audit from payment to closure, with what this reader may see of it. */
+export type AuditDetail = {
+  auditId: string;
+  number: string;
+  status: AuditStatus;
+  companyName: string;
+  schemeName: string;
+  communication: Communication | null;
+  date: AuditDateView;
+  manDays: number;
+  auditorId: string | null;
+  auditorName: string | null;
+  auditorEmployment: string | null;
+  clientConfirmed: boolean;
+  timesRescheduled: number;
+  facility: {
+    facilityId: string;
+    name: string;
+    companyId: string;
+    companyLegalName: string;
+    address: string | null;
+    workers: number;
+    processes: string[];
+    contact: { contactId: string; name: string; phone: string } | null;
+    linked: boolean;
+  };
+  links: { enrollment: LinkedRecord | null; quotation: LinkedRecord | null; proforma: LinkedRecord | null; invoice: LinkedRecord | null };
+  research: { risk: string; decision: string | null; conditions: string | null } | null;
+  /** Null when this reader may not see offers. */
+  offers: OfferLine[] | null;
+  history: AuditHistoryLine[];
+  edit: AuditDates | null;
+  closedDays: { from: string; to: string; reason: string | null }[];
+  today: string;
+  can: { allocate: boolean; reschedule: boolean; reassign: boolean; cancel: boolean; setSecretDates: boolean };
+};
+
+export type CalendarPeriod = { from: string; to: string };
+
+export type CalendarAuditor = {
+  auditorId: string;
+  name: string;
+  employment: string;
+  leave: CalendarPeriod[];
+  /** The whole range of an audit whose day is sealed for this reader. */
+  busy: CalendarPeriod[];
+};
+
+export type AuditCalendar = { today: string; audits: AuditListItem[]; auditors: CalendarAuditor[] };

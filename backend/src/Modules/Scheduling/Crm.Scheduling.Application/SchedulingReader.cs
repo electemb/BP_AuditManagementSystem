@@ -57,6 +57,24 @@ public sealed class SchedulingReader(ISchedulingFeed feed, ISchemeDirectory sche
             window ? audit.WindowTo : null);
     }
 
+    /// <summary>The dates as they are, for a form that changes them. Null when there are none, or the reader may not know the exact day.</summary>
+    public static AuditDatesResponse? EditView(Audit audit, SchedulingRights rights) =>
+        audit is { HasDate: true, Schedule: { } schedule, Communication: { } communication } && rights.SeesDateOf(audit)
+            ? new AuditDatesResponse(communication.ToString(), audit.WindowFrom, audit.WindowTo, schedule.FirstDay, audit.ClientConfirmed)
+            : null;
+
+    public async Task<IReadOnlyList<AuditListItem>> ToItemsAsync(
+        IReadOnlyCollection<Audit> audits, SchedulingRights rights, CancellationToken cancellationToken)
+    {
+        var names = await NamesAsync(audits, [.. audits.Where(a => a.AuditorId.HasValue).Select(a => a.AuditorId!.Value)], cancellationToken);
+        return
+        [
+            .. audits.Select(a => new AuditListItem(
+                a.Id, a.Number, names.Company(a), names.Facility(a), names.Scheme(a), a.Communication?.ToString(), DateView(a, rights),
+                a.AuditorId, a.AuditorId is { } id ? names.Auditor(id).Name : null, a.ManDays, a.Status.ToString())),
+        ];
+    }
+
     public static OfferLine ToLine(Offer offer, Audit audit, AuditNames names)
     {
         var (auditorName, external, employment) = names.Auditor(offer.AuditorId);

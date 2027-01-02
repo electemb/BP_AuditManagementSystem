@@ -34,6 +34,9 @@ internal sealed class AuditRepository(SchedulingDbContext db) : IAuditRepository
             .Where(a => a.AuditorId == auditorId && a.Status != AuditStatus.Cancelled)
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<AuditEvent>> ListHistoryAsync(Guid auditId, CancellationToken cancellationToken) =>
+        await db.Set<AuditEvent>().AsNoTracking().Where(e => e.AuditId == auditId).OrderBy(e => e.At).ThenBy(e => e.Id).ToListAsync(cancellationToken);
+
     public async Task<IReadOnlySet<Guid>> ListProformaIdsAsync(CancellationToken cancellationToken) =>
         (await db.Audits.AsNoTracking().Select(a => a.ProformaId).ToListAsync(cancellationToken)).ToHashSet();
 

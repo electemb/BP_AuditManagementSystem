@@ -96,7 +96,7 @@ public sealed class MyWorkService(
         }
 
         offer.Accept(Offer.InAppReply, access.Now);
-        found.Assign(me.Id, access.Now);
+        found.Assign(me.Id, access.Now, me.FullName);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await audit.WriteAsync(new AuditRecord("Approve", EntityType, found.Number, found.Id, $"Offer accepted by {me.FullName}."), cancellationToken);
         return new MyReplyResponse(offer.Status.ToString(), found.Schedule?.FirstDay);

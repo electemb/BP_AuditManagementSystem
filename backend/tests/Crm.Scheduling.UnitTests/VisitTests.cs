@@ -120,4 +120,54 @@ public sealed class VisitTests
         Assert.True(travel.Approve(User, Now));
         Assert.False(travel.Reject("Late", User, Now));
     }
+
+    [Fact]
+    public void A_booked_audit_moves_and_keeps_its_auditor_and_its_history()
+    {
+        var audit = Booked(CommunicationType.Announced);
+        var terms = new AuditChangeTerms("Client", 2500m, "Peak season");
+
+        var change = audit.Reschedule(new AuditDates(CommunicationType.Announced, null, null, FirstDay.AddDays(7), true), terms, User, Now);
+
+        Assert.Equal((FirstDay, FirstDay.AddDays(7)), (change!.OldDay!.Value, change.NewDay));
+        Assert.Equal((AuditStatus.Scheduled, Auditor), (audit.Status, audit.AuditorId!.Value));
+        Assert.Equal([AuditEventKind.ReadyToSchedule, AuditEventKind.Scheduled, AuditEventKind.Rescheduled], audit.History.Select(e => e.Kind));
+        Assert.Equal(("Client", 2500m, "Peak season"), (audit.History[2].RequestedBy, audit.History[2].Charge!.Value, audit.History[2].Detail));
+
+        // A first day outside the range is refused and leaves no trace.
+        Assert.Null(audit.Reschedule(new AuditDates(CommunicationType.Unannounced, FirstDay, FirstDay.AddDays(2), FirstDay.AddDays(3), false), terms, User, Now));
+        Assert.Equal(3, audit.History.Count);
+
+        audit.Unassign(Now);
+        Assert.Null(audit.Reschedule(new AuditDates(CommunicationType.Announced, null, null, FirstDay, true), terms, User, Now));
+    }
+
+    [Fact]
+    public void An_audit_can_be_cancelled_only_before_the_auditor_arrives()
+    {
+        var terms = new AuditChangeTerms("Scheme", null, "Scheme withdrawn");
+        var booked = Booked();
+        Assert.True(booked.Cancel(terms, Now));
+        Assert.Equal(AuditStatus.Cancelled, booked.Status);
+        Assert.False(booked.Cancel(terms, Now));
+        Assert.False(booked.Arrive(Now));
+
+        var started = Booked();
+        Assert.True(started.Arrive(Now));
+        Assert.False(started.Cancel(terms, Now));
+    }
+
+    [Fact]
+    public void The_calendar_never_marks_the_exact_days_of_a_sealed_audit()
+    {
+        var admin = new SchedulingRights(true, false, false, false, false, false);
+        var operations = new SchedulingRights(true, true, true, true, true, true);
+        Audit[] semi = [Booked(CommunicationType.SemiAnnounced)];
+
+        var busy = Assert.Single(CalendarService.BusyFor(Auditor, semi, admin));
+        Assert.Equal((FirstDay.AddDays(-3), FirstDay.AddDays(5)), (busy.From, busy.To));
+        Assert.Empty(CalendarService.BusyFor(Auditor, semi, operations));
+        Assert.Empty(CalendarService.BusyFor(Auditor, [Booked(CommunicationType.Unannounced)], admin));
+        Assert.Empty(CalendarService.BusyFor(Guid.NewGuid(), semi, admin));
+    }
 }

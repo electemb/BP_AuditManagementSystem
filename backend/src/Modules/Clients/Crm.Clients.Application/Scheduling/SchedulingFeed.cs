@@ -1,5 +1,6 @@
 using Crm.Clients.Application.Abstractions;
 using Crm.Clients.Contracts;
+using Crm.Clients.Domain.Research;
 
 namespace Crm.Clients.Application.Scheduling;
 
@@ -10,7 +11,9 @@ internal sealed class SchedulingFeed(
     IEnrollmentRepository enrollments,
     IFacilityRepository facilities,
     ICompanyRepository companies,
-    ICommercialRepository commercial) : ISchedulingFeed
+    ICommercialRepository commercial,
+    IResearchRepository research,
+    ClientAccess access) : ISchedulingFeed
 {
     public async Task<IReadOnlyList<ClearedEngagement>> ListClearedAsync(CancellationToken cancellationToken)
     {
@@ -58,6 +61,31 @@ internal sealed class SchedulingFeed(
                 f.Id, f.Name, f.City ?? company.City, address.Length > 0 ? address : null, f.Latitude, f.Longitude, company.Id, company.TradeName, company.LegalName,
                 company.Country, company.State, [.. f.Blackouts.Select(b => new ClosedPeriod(b.StartsOn, b.EndsOn, b.Reason))]);
         });
+    }
+
+    public async Task<AuditBackground?> GetBackgroundAsync(Guid proformaId, Guid facilityId, CancellationToken cancellationToken)
+    {
+        if (await billing.FindAsync(proformaId, cancellationToken) is not { } proforma
+            || (await quotations.FindManyAsync([proforma.QuotationId], cancellationToken)).SingleOrDefault() is not { } quotation
+            || (await enrollments.FindManyAsync([quotation.EnrollmentId], cancellationToken)).SingleOrDefault() is not { } enrollment
+            || await facilities.FindAsync(facilityId, cancellationToken) is not { } facility)
+        {
+            return null;
+        }
+
+        var contact = (await companies.FindAsync(facility.CompanyId, cancellationToken))?.Contacts.OrderBy(c => c.ConsentAt).FirstOrDefault();
+        var file = await research.FindByEnrollmentAsync(enrollment.Id, cancellationToken);
+        return new AuditBackground(
+            enrollment.Number, quotation.Number, proforma.Number, proforma.StatusOn(access.Today).ToString(), proforma.Invoice?.Id, proforma.Invoice?.Number,
+            facility.Workers, [.. facility.Processes],
+            contact is null ? null : new SiteContact(contact.Id, contact.FullName, contact.Phone),
+
+            // A decision that still waits for the Reviewer is only proposed.
+            file is null
+                ? null
+                : new ResearchOutcome(
+                    file.Risk.ToString(), file.Status == ResearchStatus.Decided ? file.Decision?.ToString() : null,
+                    file.Status == ResearchStatus.Decided ? file.Conditions : null));
     }
 
     public async Task<string?> GetTradingNameAsync(CancellationToken cancellationToken) =>

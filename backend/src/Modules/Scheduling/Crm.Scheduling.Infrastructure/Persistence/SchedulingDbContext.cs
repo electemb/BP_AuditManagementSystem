@@ -66,11 +66,23 @@ public sealed class SchedulingDbContext(DbContextOptions<SchedulingDbContext> op
             audit.Property(a => a.Communication).HasConversion<string>().HasMaxLength(20);
             audit.Ignore(a => a.IsSecret);
             audit.Ignore(a => a.DateIsOpen);
+            audit.Ignore(a => a.CanCancel);
             audit.HasIndex(a => a.Number).IsUnique();
             audit.HasIndex(a => a.ProformaId).IsUnique();
             audit.HasIndex(a => a.Status);
             audit.HasIndex(a => a.AuditorId);
             audit.HasOne(a => a.Schedule).WithOne().HasForeignKey<AuditSchedule>(s => s.AuditId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AuditEvent>(step =>
+        {
+            step.ToTable("audit_history");
+            step.Property(e => e.Id).ValueGeneratedNever();
+            step.Property(e => e.Kind).HasConversion<string>().HasMaxLength(20);
+            step.Property(e => e.Detail).HasMaxLength(AuditEvent.DetailMaxLength);
+            step.Property(e => e.RequestedBy).HasMaxLength(AuditEvent.RequestedByMaxLength);
+            step.Property(e => e.Charge).HasPrecision(12, 2);
+            step.HasOne<Audit>().WithMany(a => a.History).HasForeignKey(e => e.AuditId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // The exact day is kept apart, so that access to it can be restricted in the database (architecture section 6).

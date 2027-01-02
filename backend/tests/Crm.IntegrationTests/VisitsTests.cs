@@ -33,7 +33,7 @@ public class VisitsTests(CrmApiFactory factory)
         var (operations, _) = await factory.SignedInAsync(RoleNames.Operations);
         var (finance, _) = await factory.SignedInAsync(RoleNames.Finance);
         var (reviewer, _) = await factory.SignedInAsync(RoleNames.Reviewer);
-        var (auditId, auditor, record) = await BookedAsync("UTR-VISIT-1", new SetDatesRequest("Unannounced", Today.AddDays(-2), Today.AddDays(9), Today, false));
+        var (auditId, auditor, record) = await BookedAsync(factory, "UTR-VISIT-1", new SetDatesRequest("Unannounced", Today.AddDays(-2), Today.AddDays(9), Today, false));
         var other = await AuditorsTests.AcceptConductAsync(factory, (await NewAuditorAsync(operations)).Request);
         var url = $"{Visits}/{auditId}";
 
@@ -157,7 +157,7 @@ public class VisitsTests(CrmApiFactory factory)
         var (admin, _) = await factory.SignedInAsync(RoleNames.Admin);
         var (operations, _) = await factory.SignedInAsync(RoleNames.Operations);
         var planned = Today.AddDays(3);
-        var (auditId, auditor, record) = await BookedAsync("UTR-VISIT-2", new SetDatesRequest("Announced", null, null, planned, true));
+        var (auditId, auditor, record) = await BookedAsync(factory, "UTR-VISIT-2", new SetDatesRequest("Announced", null, null, planned, true));
         var url = $"{Visits}/{auditId}";
 
         // Check-in opens on the day of the audit.
@@ -201,7 +201,8 @@ public class VisitsTests(CrmApiFactory factory)
     }
 
     /// <summary>An audit that is paid for, dated, and accepted by a new employed auditor.</summary>
-    private async Task<(Guid AuditId, HttpClient Auditor, AuditorResponse Record)> BookedAsync(string reference, SetDatesRequest dates)
+    internal static async Task<(Guid AuditId, HttpClient Auditor, AuditorResponse Record)> BookedAsync(
+        CrmApiFactory factory, string reference, SetDatesRequest dates)
     {
         var (admin, _) = await factory.SignedInAsync(RoleNames.Admin);
         var (sales, _) = await factory.SignedInAsync(RoleNames.Sales);

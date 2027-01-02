@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { NoAccess, Note, PageSkeleton } from "@/components/ui";
 import { authedApi } from "@/lib/api";
-import { PERMISSIONS, can, getProfile } from "@/lib/auth";
+import { PERMISSIONS, can, canAll, getProfile } from "@/lib/auth";
 import type { AuditVisit, MyExpenses } from "@/lib/scheduling-types";
 import { AuditVisitScreen } from "./audit-visit-screen";
 
 export const metadata: Metadata = { title: "Visit" };
 
-/** The office opens any audit here. An auditor opens their own, and the API hides the rest. */
+/** An auditor opens their own audit here, and the API hides the rest. The office has the visit on the page of the audit. */
 async function VisitContent({ params }: { params: Promise<{ auditId: string }> }) {
   const profile = await getProfile();
   if (!can(profile, PERMISSIONS.readVisits)) {
@@ -16,6 +17,9 @@ async function VisitContent({ params }: { params: Promise<{ auditId: string }> }
   }
 
   const { auditId } = await params;
+  if (canAll(profile, PERMISSIONS.readVisits) && canAll(profile, PERMISSIONS.readScheduling)) {
+    redirect(`/audits/${encodeURIComponent(auditId)}?tab=visit`);
+  }
   const audit = await authedApi<AuditVisit>(`/visits/${encodeURIComponent(auditId)}`);
   if (!audit.ok) {
     return <Note kind="bad">{audit.problem.detail}</Note>;

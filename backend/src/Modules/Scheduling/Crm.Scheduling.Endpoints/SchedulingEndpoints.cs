@@ -21,6 +21,7 @@ public static class SchedulingEndpoints
     public static IEndpointRouteBuilder MapSchedulingEndpoints(this IEndpointRouteBuilder api)
     {
         MapAllocation(api.MapGroup("/allocation").WithTags("Allocation"));
+        MapAudits(api.MapGroup("/audits").WithTags("Audits"));
         MapOffers(api.MapGroup("/offers").WithTags("Offers"));
         MapSettings(api.MapGroup("/allocation-settings").WithTags("Allocation"));
         MapMyWork(api.MapGroup("/my-work").WithTags("My work"));
@@ -50,6 +51,38 @@ public static class SchedulingEndpoints
             .Validate<SendOfferRequest>()
             .RequirePermission(Permissions.Offers.Create);
 
+    }
+
+    private static void MapAudits(RouteGroupBuilder audits)
+    {
+        audits.MapGet("/", async (AuditService service, CancellationToken ct) => (await service.ListAsync(ct)).ToHttp())
+            .RequirePermission(Permissions.Scheduling.Read)
+            .WithSummary("Every audit, with its dates as the reader may see them.");
+
+        audits.MapGet("/calendar", async (CalendarService service, CancellationToken ct) => (await service.GetAsync(ct)).ToHttp())
+            .RequirePermission(Permissions.Scheduling.Read)
+            .WithSummary("Audits that have dates, and the leave of every active auditor.");
+
+        audits.MapGet("/{auditId:guid}", async (Guid auditId, AuditService service, CancellationToken ct) => (await service.GetAsync(auditId, ct)).ToHttp())
+            .RequirePermission(Permissions.Scheduling.Read)
+            .WithSummary("One audit with its facility, linked records, offers and history.");
+
+        audits.MapPost("/{auditId:guid}/reschedule", async (Guid auditId, RescheduleRequest request, AuditService service, CancellationToken ct) =>
+                (await service.RescheduleAsync(auditId, request, ct)).ToHttp())
+            .Validate<RescheduleRequest>()
+            .RequirePermission(Permissions.Scheduling.Update)
+            .WithSummary("Move a booked audit. Its auditor is taken off when they cannot take the new dates.");
+
+        audits.MapPost("/{auditId:guid}/reassign", async (Guid auditId, ReasonRequest request, AuditService service, CancellationToken ct) =>
+                (await service.ReassignAsync(auditId, request, ct)).ToHttp())
+            .Validate<ReasonRequest>()
+            .RequirePermission(Permissions.Scheduling.Update);
+
+        audits.MapPost("/{auditId:guid}/cancel", async (Guid auditId, CancelAuditRequest request, AuditService service, CancellationToken ct) =>
+                (await service.CancelAsync(auditId, request, ct)).ToHttp())
+            .Validate<CancelAuditRequest>()
+            .RequirePermission(Permissions.Scheduling.Update)
+            .WithSummary("Call off an audit that has not started. This is final.");
     }
 
     private static void MapOffers(RouteGroupBuilder offers)

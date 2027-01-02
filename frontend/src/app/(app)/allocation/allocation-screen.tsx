@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { AuditDate } from "@/components/audit-date";
 import { Tabs } from "@/components/data";
 import { useToast } from "@/components/overlay";
 import { Avatar, Button, DescriptionList, Empty, Icon, Note, PageHead, Panel, Pill } from "@/components/ui";
 import { formatDate, money } from "@/lib/format";
 import type { AllocationDetail, AllocationList, AllocationListItem, Candidate, OfferLine } from "@/lib/scheduling-types";
 import { DatesForm, RulesBox, SendOfferForm, useOfferDialogs } from "./allocation-dialogs";
-import { COMMUNICATION_LABELS, rangeText, shortDay } from "./allocation-model";
+import { COMMUNICATION_LABELS, rangeText } from "./allocation-model";
 
 const HEAD = ["Allocation", "Set the dates, then offer the audit to an eligible auditor."] as const;
 const WAITING = "Another offer is waiting for a reply";
@@ -70,29 +71,6 @@ function Waiting({ items, current }: { items: AllocationListItem[]; current: str
   );
 }
 
-/** The first day as this person may see it: plain, marked secret, or sealed. */
-function FirstDay({ audit }: { audit: AllocationDetail }) {
-  const { date, communication } = audit;
-  if (!date.set) return <span className="muted">Not set</span>;
-  if (date.sealed) {
-    return (
-      <span className="seal" title="The exact date is hidden from your role until the auditor checks in">
-        <Icon name="lock" />
-        <i>{communication === "SemiAnnounced" && date.windowFrom && date.windowTo ? `${shortDay(date.windowFrom)} to ${shortDay(date.windowTo)}` : "Sealed until check-in"}</i>
-      </span>
-    );
-  }
-  if (communication !== "Announced") {
-    return (
-      <span className="secret num nw" title="Secret date. Do not share it with the client or Sales">
-        <Icon name="lock" />
-        {formatDate(date.firstDay)}
-      </span>
-    );
-  }
-  return <span className="num nw">{formatDate(date.firstDay)}</span>;
-}
-
 function AuditPane({ audit }: { audit: AllocationDetail }) {
   const toast = useToast();
   const offerDialogs = useOfferDialogs();
@@ -139,7 +117,7 @@ function AuditPane({ audit }: { audit: AllocationDetail }) {
             ["Audit", audit.number],
             ["Scheme", audit.schemeName],
             ["Type", audit.communication ? <Pill>{COMMUNICATION_LABELS[audit.communication]}</Pill> : "Not set"],
-            ["First day", <FirstDay key="d" audit={audit} />],
+            ["First day", <AuditDate key="d" date={audit.date} communication={audit.communication} status={audit.status} />],
             ...(range ? ([["Date range", range]] as [string, string][]) : []),
             ["Man-days", audit.manDays],
             ["City", audit.city],

@@ -43,6 +43,34 @@ public sealed class SetDatesRequestValidator : AbstractValidator<SetDatesRequest
     }
 }
 
+public sealed class RescheduleRequestValidator : AbstractValidator<RescheduleRequest>
+{
+    public RescheduleRequestValidator()
+    {
+        RuleFor(x => x.Dates).NotNull().WithMessage("Choose the new dates.");
+
+        // The names of the date fields stay as they are on the form, without the name of the group.
+        RuleFor(x => x.Dates!).SetValidator(new SetDatesRequestValidator()).OverridePropertyName(string.Empty).When(x => x.Dates is not null);
+        RuleFor(x => x.RequestedBy).Must(by => AuditEvent.RescheduledBy.Contains(by)).WithMessage("Choose who asked for the change.");
+        RuleFor(x => x.Charge).Fee();
+        RuleFor(x => x.Reason).NotEmpty().WithMessage("Enter a reason.")
+            .MinimumLength(4).WithMessage("Enter a reason of at least 4 characters.")
+            .MaximumLength(AuditEvent.DetailMaxLength);
+    }
+}
+
+public sealed class CancelAuditRequestValidator : AbstractValidator<CancelAuditRequest>
+{
+    public CancelAuditRequestValidator()
+    {
+        RuleFor(x => x.RequestedBy).Must(by => AuditEvent.CancelledBy.Contains(by)).WithMessage("Choose who cancelled.");
+        RuleFor(x => x.Charge).Fee();
+        RuleFor(x => x.Reason).NotEmpty().WithMessage("Enter a reason.")
+            .MinimumLength(4).WithMessage("Enter a reason of at least 4 characters.")
+            .MaximumLength(AuditEvent.DetailMaxLength);
+    }
+}
+
 public sealed class SendOfferRequestValidator : AbstractValidator<SendOfferRequest>
 {
     public SendOfferRequestValidator()

@@ -35,6 +35,7 @@ export function OffersScreen({ list }: { list: OfferList }) {
   const router = useRouter();
   const offerDialogs = useOfferDialogs();
   const allocation = (row: OfferLine) => router.push(`/allocation/${row.auditId}`);
+  const view = (row: OfferLine) => router.push(`/audits/${row.auditId}?tab=schedule`);
   const waiting = (row: OfferLine) => list.canUpdate && row.status === "Offered";
 
   return (
@@ -59,9 +60,9 @@ export function OffersScreen({ list }: { list: OfferList }) {
         sort={["sent", -1]}
         segments={SEGMENTS}
         filters={[{ key: "type", label: "Auditor type" }]}
-        onOpen={allocation}
+        onOpen={view}
         actions={(row) => [
-          { label: "View audit", icon: "eye", onSelect: () => allocation(row) },
+          { label: "View audit", icon: "eye", onSelect: () => view(row) },
           waiting(row) && { label: "Send reminder", icon: "bell", onSelect: () => offerDialogs.remind(row) },
           // Until auditors can sign in and answer for themselves.
           waiting(row) && { label: "Withdraw offer", icon: "undo-2", danger: true, onSelect: () => offerDialogs.withdraw(row) },

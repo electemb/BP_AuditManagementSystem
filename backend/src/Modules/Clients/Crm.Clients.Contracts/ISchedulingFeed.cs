@@ -33,6 +33,27 @@ public sealed record AuditSite(
     string? State,
     IReadOnlyList<ClosedPeriod> ClosedPeriods);
 
+/// <summary>The first person on record at the company.</summary>
+/// <param name="Phone">In full. Mask it before it is shown.</param>
+public sealed record SiteContact(Guid Id, string Name, string Phone);
+
+/// <param name="Decision">Go, GoWithConditions or NoGo. Null until it is decided.</param>
+public sealed record ResearchOutcome(string Risk, string? Decision, string? Conditions);
+
+/// <summary>The commercial records behind one audit, and what is known of its facility.</summary>
+/// <param name="ProformaStatus">Unpaid, PartPaid, Overdue or Paid.</param>
+public sealed record AuditBackground(
+    string EnrollmentNumber,
+    string QuotationNumber,
+    string ProformaNumber,
+    string ProformaStatus,
+    Guid? InvoiceId,
+    string? InvoiceNumber,
+    int Workers,
+    IReadOnlyList<string> Processes,
+    SiteContact? Contact,
+    ResearchOutcome? Research);
+
 /// <summary>What scheduling needs to know about clients: which audits are paid for, and where they are.</summary>
 public interface ISchedulingFeed
 {
@@ -41,6 +62,9 @@ public interface ISchedulingFeed
 
     /// <summary>The sites for the given facility ids. Unknown ids are left out.</summary>
     Task<IReadOnlyDictionary<Guid, AuditSite>> GetSitesAsync(IReadOnlyCollection<Guid> facilityIds, CancellationToken cancellationToken);
+
+    /// <summary>The records behind the audit of one proforma. The caller decides which of them its reader may see. Null when they are gone.</summary>
+    Task<AuditBackground?> GetBackgroundAsync(Guid proformaId, Guid facilityId, CancellationToken cancellationToken);
 
     /// <summary>The consultancy's own name, for messages. Null until the business details are filled in.</summary>
     Task<string?> GetTradingNameAsync(CancellationToken cancellationToken);

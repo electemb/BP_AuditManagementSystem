@@ -54,6 +54,8 @@ public sealed class Audit
     public const int NumberMaxLength = 24;
     public const int SchemeCodeMaxLength = 20;
 
+    private readonly List<AuditEvent> _history = [];
+
     private Audit()
     {
     }
@@ -107,6 +109,12 @@ public sealed class Audit
 
     public DateTimeOffset UpdatedAt { get; private set; }
 
+    /// <summary>What has happened to the audit. Filled only when it is asked for.</summary>
+    public IReadOnlyList<AuditEvent> History => _history;
+
+    /// <summary>Whether the audit can still be called off: nobody has arrived yet.</summary>
+    public bool CanCancel => Status is AuditStatus.ReadyToSchedule or AuditStatus.Scheduled;
+
     /// <summary>Whether the exact day is kept from the client before the visit.</summary>
     public bool IsSecret => HasDate && Communication is CommunicationType.SemiAnnounced or CommunicationType.Unannounced;
 
@@ -116,7 +124,14 @@ public sealed class Audit
     public static string NumberFor(int year, int sequence) =>
         string.Create(System.Globalization.CultureInfo.InvariantCulture, $"AUD-{year}-{sequence:D4}");
 
-    public static Audit Create(string number, AuditSubject subject, DateTimeOffset now) => new()
+    public static Audit Create(string number, AuditSubject subject, DateTimeOffset now)
+    {
+        var audit = New(number, subject, now);
+        audit.Record(AuditEventKind.ReadyToSchedule, "Cleared by Finance", now);
+        return audit;
+    }
+
+    private static Audit New(string number, AuditSubject subject, DateTimeOffset now) => new()
     {
         Id = Guid.CreateVersion7(),
         Number = number,
@@ -143,12 +158,45 @@ public sealed class Audit
     /// <returns>The change to keep in the restricted history, or null when the audit is not waiting for an auditor or the dates do not fit together.</returns>
     public AuditScheduleChange? SetDates(AuditDates dates, Guid changedBy, DateTimeOffset now)
     {
-        var announced = dates.Communication == CommunicationType.Announced;
-        if (Status != AuditStatus.ReadyToSchedule)
+        return Status == AuditStatus.ReadyToSchedule ? MoveDates(dates, changedBy, now) : null;
+    }
+
+    /// <summary>
+    /// Moves the dates of an audit that already has an auditor (SRS FR-SCH-12). The auditor keeps
+    /// it; whether they can still take it is for the caller to check.
+    /// </summary>
+    /// <returns>The change to keep in the restricted history, or null when the audit is not booked or the dates do not fit together.</returns>
+    public AuditScheduleChange? Reschedule(AuditDates dates, AuditChangeTerms terms, Guid changedBy, DateTimeOffset now)
+    {
+        if (Status != AuditStatus.Scheduled || MoveDates(dates, changedBy, now) is not { } change)
         {
             return null;
         }
 
+        Record(AuditEventKind.Rescheduled, terms.Reason, now, terms);
+        return change;
+    }
+
+    /// <summary>Calls the audit off. This is final.</summary>
+    public bool Cancel(AuditChangeTerms terms, DateTimeOffset now)
+    {
+        if (!CanCancel)
+        {
+            return false;
+        }
+
+        Status = AuditStatus.Cancelled;
+        UpdatedAt = now;
+        Record(AuditEventKind.Cancelled, terms.Reason, now, terms);
+        return true;
+    }
+
+    private void Record(AuditEventKind kind, string? detail, DateTimeOffset now, AuditChangeTerms? terms = null) =>
+        _history.Add(new AuditEvent(Id, kind, detail, terms?.RequestedBy, terms?.Charge, now));
+
+    private AuditScheduleChange? MoveDates(AuditDates dates, Guid changedBy, DateTimeOffset now)
+    {
+        var announced = dates.Communication == CommunicationType.Announced;
         if (!announced)
         {
             if (dates.WindowFrom is not { } from || dates.WindowTo is not { } to || to < from || dates.FirstDay < from || dates.FirstDay > to)
@@ -177,7 +225,7 @@ public sealed class Audit
     }
 
     /// <summary>Gives the audit to an auditor who has agreed.</summary>
-    public bool Assign(Guid auditorId, DateTimeOffset now)
+    public bool Assign(Guid auditorId, DateTimeOffset now, string? auditorName = null)
     {
         if (Status != AuditStatus.ReadyToSchedule || !HasDate)
         {
@@ -188,11 +236,12 @@ public sealed class Audit
         AssignedAt = now;
         Status = AuditStatus.Scheduled;
         UpdatedAt = now;
+        Record(AuditEventKind.Scheduled, auditorName is null ? null : $"Accepted by {auditorName}", now);
         return true;
     }
 
     /// <summary>Takes the audit back from its auditor, so that another can be chosen (SRS FR-SCH-12).</summary>
-    public bool Unassign(DateTimeOffset now)
+    public bool Unassign(DateTimeOffset now, string? reason = null)
     {
         if (Status != AuditStatus.Scheduled)
         {
@@ -203,6 +252,7 @@ public sealed class Audit
         AssignedAt = null;
         Status = AuditStatus.ReadyToSchedule;
         UpdatedAt = now;
+        Record(AuditEventKind.Reassigned, reason, now);
         return true;
     }
 
@@ -216,6 +266,7 @@ public sealed class Audit
 
         Status = AuditStatus.InProgress;
         UpdatedAt = now;
+        Record(AuditEventKind.InProgress, "Checked in", now);
         return true;
     }
 
@@ -239,11 +290,13 @@ public sealed class Audit
 
         Status = AuditStatus.InProgress;
         UpdatedAt = now;
+        Record(AuditEventKind.InProgress, "Confirmed by Operations", now);
         return true;
     }
 
     /// <summary>The auditor has left the facility.</summary>
-    public bool FinishFieldwork(DateTimeOffset now)
+    /// <param name="reason">Why the office ended it for the auditor. Null when the auditor checked out.</param>
+    public bool FinishFieldwork(DateTimeOffset now, string? reason = null)
     {
         if (Status != AuditStatus.InProgress)
         {
@@ -252,6 +305,7 @@ public sealed class Audit
 
         Status = AuditStatus.FieldworkDone;
         UpdatedAt = now;
+        Record(AuditEventKind.FieldworkDone, reason ?? "Checked out", now);
         return true;
     }
 }

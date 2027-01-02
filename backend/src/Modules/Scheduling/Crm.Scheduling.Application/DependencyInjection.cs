@@ -12,6 +12,8 @@ public static class DependencyInjection
         services.AddScoped<AuditIntake>();
         services.AddScoped<AllocationService>();
         services.AddScoped<OfferService>();
+        services.AddScoped<AuditService>();
+        services.AddScoped<CalendarService>();
         services.AddScoped<MyWorkService>();
         services.AddScoped<AllocationSettingsService>();
         services.AddScoped<VisitReader>();

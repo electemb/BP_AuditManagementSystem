@@ -33,6 +33,10 @@ internal static class SchedulingErrors
 
     public static readonly Error NotAssigned = Error.Conflict("offers.not_assigned", "This auditor is no longer on the audit.");
 
+    public static readonly Error NotBooked = Error.Conflict("audits.not_booked", "Only an audit that is scheduled and not yet started can be changed this way.");
+
+    public static readonly Error CannotCancel = Error.Conflict("audits.cannot_cancel", "This audit has started, or is already cancelled.");
+
     public static readonly Error ExpenseNotFound = Error.NotFound("expenses.not_found", "This expense no longer exists.");
 
     public static readonly Error ReceiptNotFound = Error.NotFound("expenses.receipt_not_found", "The receipt is no longer on file.");

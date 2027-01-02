@@ -171,6 +171,50 @@ namespace Crm.Scheduling.Infrastructure.Persistence.Migrations
                     b.ToTable("audits", "scheduling");
                 });
 
+            modelBuilder.Entity("Crm.Scheduling.Domain.AuditEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<Guid>("AuditId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("audit_id");
+
+                    b.Property<decimal?>("Charge")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("charge");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("detail");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("RequestedBy")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("requested_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_audit_history");
+
+                    b.HasIndex("AuditId")
+                        .HasDatabaseName("ix_audit_history_audit_id");
+
+                    b.ToTable("audit_history", "scheduling");
+                });
+
             modelBuilder.Entity("Crm.Scheduling.Domain.AuditSchedule", b =>
                 {
                     b.Property<Guid>("AuditId")
@@ -532,6 +576,16 @@ namespace Crm.Scheduling.Infrastructure.Persistence.Migrations
                     b.ToTable("number_counters", "scheduling");
                 });
 
+            modelBuilder.Entity("Crm.Scheduling.Domain.AuditEvent", b =>
+                {
+                    b.HasOne("Crm.Scheduling.Domain.Audit", null)
+                        .WithMany("History")
+                        .HasForeignKey("AuditId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_audit_history_audits_audit_id");
+                });
+
             modelBuilder.Entity("Crm.Scheduling.Domain.AuditSchedule", b =>
                 {
                     b.HasOne("Crm.Scheduling.Domain.Audit", null)
@@ -584,6 +638,8 @@ namespace Crm.Scheduling.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Crm.Scheduling.Domain.Audit", b =>
                 {
+                    b.Navigation("History");
+
                     b.Navigation("Schedule");
                 });
 #pragma warning restore 612, 618

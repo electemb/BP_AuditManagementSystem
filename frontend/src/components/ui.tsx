@@ -50,7 +50,7 @@ tone("warn", "Onboarding|Pending|Off|Suspended|On hold|Expiring|Due soon|Open|Go
 tone("bad", "Ended|Overdue|Rejected|Declined|Withdrawn|Cancelled|No-go|High|Lost");
 tone("info", "Full time|Internal|Employee|Submitted|Sent|Under research|In progress|Contacted|Offered|Semi-announced");
 tone("vio", "Freelancer|External|Auditor|Customer");
-tone("teal", "Announced|Contract");
+tone("teal", "Announced|Contract|Ready to schedule|Fieldwork done");
 
 /** A status pill. The colour follows the status word unless a tone is given. */
 export function Pill({ children, tone: given }: { children: string; tone?: Tone }) {

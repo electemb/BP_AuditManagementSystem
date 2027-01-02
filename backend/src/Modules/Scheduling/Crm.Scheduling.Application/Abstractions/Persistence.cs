@@ -33,6 +33,9 @@ public interface IAuditRepository
     /// <summary>The audits one auditor is booked on or is at, with their restricted dates. Read-only.</summary>
     Task<IReadOnlyList<Audit>> ListBookedAsync(Guid auditorId, CancellationToken cancellationToken);
 
+    /// <summary>What has happened to one audit, oldest first. Read-only.</summary>
+    Task<IReadOnlyList<AuditEvent>> ListHistoryAsync(Guid auditId, CancellationToken cancellationToken);
+
     /// <summary>The proformas that already have an audit.</summary>
     Task<IReadOnlySet<Guid>> ListProformaIdsAsync(CancellationToken cancellationToken);
 

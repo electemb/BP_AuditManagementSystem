@@ -86,23 +86,14 @@ public sealed class AllocationService(
             return SchedulingErrors.OfferWaiting;
         }
 
-        var firstDay = request.FirstDay!.Value;
-        if (firstDay < access.Today)
-        {
-            return SchedulingErrors.Field("audits.date_past", "FirstDay", "The first day cannot be in the past.");
-        }
-
+        var dates = new AuditDates(communication, request.WindowFrom, request.WindowTo, request.FirstDay!.Value, request.ClientConfirmed);
         var names = await reader.NamesAsync([found], [], cancellationToken);
-        var lastDay = found.LastDayFrom(firstDay);
-        if (communication != CommunicationType.Unannounced
-            && names.Site(found)?.ClosedPeriods.FirstOrDefault(c => c.From <= lastDay && firstDay <= c.To) is { } closed)
+        if (CheckDates(found, dates, names) is { } problem)
         {
-            return SchedulingErrors.Field(
-                "audits.facility_closed", "FirstDay", $"The factory is closed from {closed.From:dd MMM yyyy} to {closed.To:dd MMM yyyy}.");
+            return problem;
         }
 
-        var change = found.SetDates(
-            new AuditDates(communication, request.WindowFrom, request.WindowTo, firstDay, request.ClientConfirmed), access.UserId, access.Now);
+        var change = found.SetDates(dates, access.UserId, access.Now);
         if (change is null)
         {
             return SchedulingErrors.Field("audits.dates_invalid", "FirstDay", "Choose a day inside the date range.");
@@ -112,7 +103,7 @@ public sealed class AllocationService(
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         // The audit log can be read by people who may not know a secret date, so the day is left out of it.
-        var detail = found.IsSecret ? "Audit date changed. The date is not recorded here." : $"Audit date set to {firstDay:dd MMM yyyy}.";
+        var detail = found.IsSecret ? "Audit date changed. The date is not recorded here." : $"Audit date set to {dates.FirstDay:dd MMM yyyy}.";
         await audit.WriteAsync(new AuditRecord("Update", EntityType, found.Number, found.Id, detail), cancellationToken);
         return await ToDetailAsync(found, rights, cancellationToken);
     }
@@ -143,7 +134,22 @@ public sealed class AllocationService(
         return SchedulingReader.ToLine(offer, found, names);
     }
 
-    /// <summary>Gives the audit to an auditor who has already agreed. No offer is sent.</summary>
+    /// <summary>What is wrong with a first day, whoever takes the audit: it has passed, or the facility is closed. Null when it will do.</summary>
+    internal Error? CheckDates(Audit found, AuditDates dates, AuditNames names)
+    {
+        if (dates.FirstDay < access.Today)
+        {
+            return SchedulingErrors.Field("audits.date_past", "FirstDay", "The first day cannot be in the past.");
+        }
+
+        var lastDay = found.LastDayFrom(dates.FirstDay);
+        return dates.Communication != CommunicationType.Unannounced
+            && names.Site(found)?.ClosedPeriods.FirstOrDefault(c => c.From <= lastDay && dates.FirstDay <= c.To) is { } closed
+            ? SchedulingErrors.Field(
+                "audits.facility_closed", "FirstDay", $"The factory is closed from {closed.From:dd MMM yyyy} to {closed.To:dd MMM yyyy}.")
+            : null;
+    }
+
     /// <summary>
     /// Checks one auditor against one audit as things stand now. Used when an offer is accepted,
     /// because a conflict or a clash may have appeared since it was sent (SRS FR-SCH-11).
@@ -247,9 +253,7 @@ public sealed class AllocationService(
             found.Id, found.Number, found.Status.ToString(), found.CompanyId, names.Company(found), site?.CompanyLegalName ?? names.Company(found),
             names.Facility(found), site?.City, names.Scheme(found), found.ManDays, found.Communication?.ToString(),
             SchedulingReader.DateView(found, rights), found.ClientConfirmed,
-            found is { HasDate: true, Schedule: { } schedule, Communication: { } communication } && sees
-                ? new AuditDatesResponse(communication.ToString(), found.WindowFrom, found.WindowTo, schedule.FirstDay, found.ClientConfirmed)
-                : null,
+            SchedulingReader.EditView(found, rights),
             [.. (site?.ClosedPeriods ?? []).Select(c => new ClosedDays(c.From, c.To, c.Reason))],
             lines.Find(l => l.Status == nameof(OfferStatus.Offered)),
             candidates, lines, access.Today, (await reader.SettingsAsync(cancellationToken)).OfferExpiryHours, rights.ToContract());

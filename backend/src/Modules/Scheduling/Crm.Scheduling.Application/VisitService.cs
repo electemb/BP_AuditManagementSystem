@@ -177,7 +177,7 @@ public sealed class VisitService(
             return SchedulingErrors.NotOnSite;
         }
 
-        found.FinishFieldwork(access.Now);
+        found.FinishFieldwork(access.Now, reason);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await audit.WriteAsync(new AuditRecord("Update", EntityType, found.Number, found.Id, "Fieldwork confirmed for the auditor.", reason), cancellationToken);
         return await GetAsync(auditId, cancellationToken);

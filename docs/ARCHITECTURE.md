@@ -110,7 +110,7 @@ flowchart LR
 | `commercial` | Rate cards, business details, quotation revisions, discounts, agreements, client signing link. Built inside the Clients module (schema `crm`), so a quotation reads the enrollment, company and facility directly | FR-QT-* |
 | `billing` | Proforma, payments, credit exceptions, GST invoices, credit notes, ageing. Proformas, payments, credit exceptions, bank accounts, tax invoices, credit notes and ageing are built inside the Clients module (schema `crm`), so signing an agreement and raising its proforma are one transaction | FR-FIN-* |
 | `auditors` | Auditor pool, audit firms, qualifications, availability, conflicts, external terms. Built as its own module (schema `auditors`); it reads companies and schemes through the other modules' contracts | FR-ADR-*, FR-SCH-05 |
-| `scheduling` | Audits, dates, offers, allocation, visits, internal review. Audits, dates, eligibility, offers and the allocation settings are built as their own module (schema `scheduling`); it reads cleared engagements from Clients and the roster from Auditors through their contracts | FR-SCH-*, FR-VIS-*, FR-REV-* |
+| `scheduling` | Audits, dates, offers, allocation, visits, internal review. Audits, dates, eligibility, offers, visits, expenses, history, the calendar and the allocation settings are built as their own module (schema `scheduling`); it reads cleared engagements from Clients and the roster from Auditors through their contracts | FR-SCH-*, FR-VIS-*, FR-REV-* |
 | `portals` | Schemes, portal references, stage history, report copy, findings tracker | FR-PRT-*, FR-NC-*, FR-CAP-*, FR-REV-06 |
 | `payables` | External auditor fees, auditor expenses, approval, payment status | FR-PAY-*, FR-VIS-05 |
 | `notifications` | Templates, disclosure guard, inbox, dispatch | §3.13 |
@@ -217,7 +217,7 @@ This follows FR-SCH-03/04 and the SRS §2.4 matrix. **Admin and Finance are not 
 - **Responses:** other roles receive a type with no date field at all, rather than an empty one.
 - **Messages:** every message declares its audience. The disclosure guard blocks unannounced audits to clients and Sales, and exact dates for semi-announced ones.
 - **Audit log:** the log records that the date changed but not its value. Reviewers can read the log, so the values go to a restricted history table instead.
-- **Indirect leaks:** auditor calendars show "Busy" to roles without access. Expenses and payables stay hidden from other roles until check-in. Reports and exports use the same rules.
+- **Indirect leaks:** auditor calendars show "Busy" to roles without access, for the whole told range of a semi-announced audit and not at all for an unannounced one, since exact days would give the date away. Typed reasons that may name a secret date are sealed with it. Expenses and payables stay hidden from other roles until check-in. Reports and exports use the same rules.
 
 ## 7. Backend
 
@@ -241,7 +241,7 @@ backend/src/
     Clients/                          # Built: leads, companies, contacts, KYC documents, facilities, enrollments, consent, client links, client research, rate cards, quotations, agreements, proformas, payments, tax invoices, credit notes (schema crm)
     Portals/                          # Built so far: the scheme catalogue (Domain, Contracts, Infrastructure)
     Auditors/                         # Built: audit firms, auditors, qualifications, conflicts, leave and availability (schema auditors)
-    Scheduling/                       # Built so far: audits, dates, eligibility, offers, visits, expenses, settings (schema scheduling)
+    Scheduling/                       # Built so far: audits, dates, eligibility, offers, visits, expenses, history, calendar, settings (schema scheduling)
     Billing/ Payables/ ...
 backend/tests/
   Crm.ArchitectureTests/

@@ -56,6 +56,8 @@ export const PERMISSIONS = {
   createBilling: "billing.create",
   updateBilling: "billing.update",
   readOffers: "offers.read",
+  readScheduling: "scheduling.read",
+  viewUnmasked: "enrollment.pii.unmask",
   readVisits: "visits.read",
   readExpenses: "expenses.read",
   readPool: "auditor_pool.read",

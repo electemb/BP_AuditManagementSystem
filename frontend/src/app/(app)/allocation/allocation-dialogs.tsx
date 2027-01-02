@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, FormOverlay, MultiSelect, RadioCards, Section, SelectInput, TextArea, TextInput, useFormModel } from "@/components/fields";
+import { Check, FormOverlay, MultiSelect, RadioCards, Section, SelectInput, TextArea, TextInput, useFormModel, type FormModel } from "@/components/fields";
 import { ConfirmBox, Overlay, useToast } from "@/components/overlay";
 import { Button, DescriptionList, Icon, Note, Panel } from "@/components/ui";
 import { formatDate, plural } from "@/lib/format";
@@ -20,21 +20,12 @@ import {
 
 type Saved = (message: string) => void;
 
-/** The communication type and the dates of an audit (SRS FR-SCH-01 to 04). */
-export function DatesForm({ audit, onClose, onSaved }: { audit: AllocationDetail; onClose: () => void; onSaved: Saved }) {
-  const form = useFormModel<DateValues>(dateValues(audit), (values) => checkDates(values, audit));
+/** How the client is told, and the dates: the same questions when an audit is first dated and when it is moved. */
+export function DateSections({ form, today }: { form: FormModel<DateValues>; today: string }) {
   const type = form.values.communication;
   const secret = type === "SemiAnnounced" || type === "Unannounced";
   return (
-    <FormOverlay
-      form={form}
-      drawer
-      title={audit.date.set ? "Change dates" : "Set audit dates"}
-      description={`${audit.facilityName}, ${plural(audit.manDays, "man-day")}`}
-      submitLabel="Save dates"
-      onClose={onClose}
-      onSubmit={() => form.submit((values) => setDates(audit.auditId, values), onSaved)}
-    >
+    <>
       <Section title="How is the client told?">
         <RadioCards
           form={form}
@@ -57,10 +48,10 @@ export function DatesForm({ audit, onClose, onSaved }: { audit: AllocationDetail
               type="date"
               label="Date range from"
               required
-              min={audit.today}
+              min={today}
               hint={type === "SemiAnnounced" ? "Sent to the client. Offers show this range too." : "Shown to auditors on the offer. Never sent to the client or Sales."}
             />
-            <TextInput form={form} name="windowTo" type="date" label="Date range to" required min={form.values.windowFrom || audit.today} />
+            <TextInput form={form} name="windowTo" type="date" label="Date range to" required min={form.values.windowFrom || today} />
           </>
         ) : null}
         <TextInput
@@ -69,7 +60,7 @@ export function DatesForm({ audit, onClose, onSaved }: { audit: AllocationDetail
           type="date"
           label="First day on site"
           required
-          min={secret && form.values.windowFrom ? form.values.windowFrom : audit.today}
+          min={secret && form.values.windowFrom ? form.values.windowFrom : today}
           max={secret && form.values.windowTo ? form.values.windowTo : undefined}
         />
         {type === "Announced" ? <Check form={form} name="clientConfirmed" label="The client has already confirmed this date" /> : null}
@@ -81,6 +72,24 @@ export function DatesForm({ audit, onClose, onSaved }: { audit: AllocationDetail
             : "The exact day stays sealed for Admin, Sales and the client until check-in."}
         </Note>
       ) : null}
+    </>
+  );
+}
+
+/** The communication type and the dates of an audit (SRS FR-SCH-01 to 04). */
+export function DatesForm({ audit, onClose, onSaved }: { audit: AllocationDetail; onClose: () => void; onSaved: Saved }) {
+  const form = useFormModel<DateValues>(dateValues(audit), (values) => checkDates(values, audit));
+  return (
+    <FormOverlay
+      form={form}
+      drawer
+      title={audit.date.set ? "Change dates" : "Set audit dates"}
+      description={`${audit.facilityName}, ${plural(audit.manDays, "man-day")}`}
+      submitLabel="Save dates"
+      onClose={onClose}
+      onSubmit={() => form.submit((values) => setDates(audit.auditId, values), onSaved)}
+    >
+      <DateSections form={form} today={audit.today} />
     </FormOverlay>
   );
 }

@@ -33,7 +33,7 @@ export const NAV: NavGroup[] = [
     title: "",
     items: [
       { href: "/dashboard", label: "Dashboard", icon: "layout-dashboard", built: true },
-      { href: "/calendar", label: "Calendar", icon: "calendar-days", anyOf: READ.sched },
+      { href: "/calendar", label: "Calendar", icon: "calendar-days", anyOf: READ.sched, built: true },
     ],
   },
   {
@@ -63,7 +63,7 @@ export const NAV: NavGroup[] = [
     items: [
       { href: "/allocation", label: "Allocation", icon: "user-search", anyOf: READ.offers, built: true },
       { href: "/offers", label: "Offers", icon: "send", anyOf: READ.offers, built: true },
-      { href: "/audits", label: "All audits", icon: "clipboard-list", anyOf: READ.sched },
+      { href: "/audits", label: "All audits", icon: "clipboard-list", anyOf: READ.sched, built: true },
       { href: "/visits", label: "Visits and expenses", icon: "map-pin", anyOf: READ.visit, built: true },
       { href: "/portal", label: "Portal tracking", icon: "monitor-check", anyOf: READ.portal },
       { href: "/reviews", label: "Internal review", icon: "clipboard-check", anyOf: READ.review },

@@ -20,6 +20,9 @@ public sealed class OfferService(
     SchedulingAccess access,
     IAuditTrail audit)
 {
+    /// <summary>Kept on the offer of a secret audit in place of the reason given.</summary>
+    public const string RemovedReason = "Removed from the audit";
+
     private const string EntityType = "Audit";
 
     public async Task<OfferListResponse> ListAsync(CancellationToken cancellationToken)
@@ -97,11 +100,14 @@ public sealed class OfferService(
             return SchedulingErrors.NotAssigned;
         }
 
-        offer.Withdraw(request.Reason, access.Now);
-        found.Unassign(access.Now);
+        // The offer and the audit log can be read by people who may not know a secret date. The reason may
+        // name it, so it is kept only in the history of the audit, which seals it with the date.
+        offer.Withdraw(found.IsSecret ? RemovedReason : request.Reason, access.Now);
+        found.Unassign(access.Now, request.Reason);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await audit.WriteAsync(
-            new AuditRecord("Update", EntityType, found.Number, found.Id, $"{names.Auditor(offer.AuditorId).Name} removed from the audit.", request.Reason!.Trim()),
+            new AuditRecord("Update", EntityType, found.Number, found.Id, $"{names.Auditor(offer.AuditorId).Name} removed from the audit.",
+                found.IsSecret ? null : request.Reason!.Trim()),
             cancellationToken);
         return SchedulingReader.ToLine(offer, found, names);
     }

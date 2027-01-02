@@ -293,9 +293,8 @@ Built as its own module (`backend/src/Modules/Scheduling`, schema `scheduling`).
 | `expenses` | What an auditor claims for a visit | number (`EX-NNNN`), audit_id, auditor_id, type (Travel / Food / Lodging), from, to, kilometres, spent_on, amount, description, receipt_file_id, receipt_file_name, status (Submitted / Approved / Rejected), reason, decided_by, decided_at | Built |
 | `number_counters` | The next audit, offer and expense number | series, year, last | Built |
 | `audit_date_proposal` | Dates offered to the client of an announced audit | audit_id, proposed_dates, confirmed_date, confirmed_at | Planned |
-| `audit_change` | A reschedule or cancellation | audit_id, kind, reason, charge_amount, requested_by | Planned |
+| `audit_history` | Each step in the life of an audit, including reschedules and cancellations. Never holds a date | audit_id, kind (ReadyToSchedule / Scheduled / Rescheduled / Reassigned / InProgress / FieldworkDone / Cancelled), detail, requested_by, charge, at | Built |
 | `internal_review` | The reviewer's check before portal submission | audit_id, reviewer_id, decision (Approved / Returned), comments, decided_at | Planned |
-| `audit_status_history` | Every status change | audit_id, from_status, to_status, changed_by, changed_at | Planned |
 
 Rules in the code:
 
@@ -309,6 +308,10 @@ Rules in the code:
 - An employee is never paid a fee. An external auditor's fee is their rate for the audit unless another is entered, and is fixed by the offer.
 - Opening the message for an offer shows the auditor's phone and email in full, and is written to the audit log as a reveal. The message gives the exact date only for an announced audit.
 - Removing an auditor from a scheduled audit needs a reason, withdraws the accepted offer and returns the audit to allocation.
+- A scheduled audit can be rescheduled, with who asked (Client / Auditor / Consultancy), a reason and an optional charge. Eligibility runs again for its auditor on the new dates; if it fails, the offer is withdrawn with "Not eligible on the new dates" and the audit returns to allocation.
+- An audit can be cancelled until the auditor arrives, with who cancelled (Client / Consultancy / Scheme), a reason and an optional charge. Open and accepted offers are withdrawn. It is final.
+- The reason for a reschedule or for removing an auditor may name a secret date. Readers who may not see the date do not see that reason in the history, and for a secret audit it is not written to the offer or the audit log.
+- The all-audits list, the audit page and the calendar need `scheduling.read` with scope All (Admin, Sales, Operations, Reviewer). Linked records, offers, research and charges are left out for readers without the right to them. The calendar marks an auditor as busy for the told range of a semi-announced audit and not at all for an unannounced one, because the list already names the auditor and exact days would give the date away.
 - An auditor checks in to their own audit on its first day or later (`visits.create` with scope Own), and only once. The distance from the facility pin to the phone is stored in metres; beyond `check_in_radius_metres` the visit is flagged, not refused. A facility without a pin gives no distance.
 - Checking in makes the audit InProgress. From then on its first day is open to everyone who can see the audit, whatever the communication type. Checking out (`visits.update`, scope Own) makes it FieldworkDone. An auditor cannot be removed from an audit once they have arrived.
 - Operations (`visits.update` with scope All) confirm a visit for an auditor without signal: arrival date and time, not in the future, and a reason. The first day of the audit moves to the arrival date, and the move is kept in the restricted history. They can also end the visit for the auditor, with a reason.
@@ -317,7 +320,7 @@ Rules in the code:
 - Rotation and overlapping days count audits that are in progress or done, not only those still scheduled.
 - Rights need scope All. `scheduling.update` sets dates, `offers.create` offers and assigns, `offers.update` reminds, withdraws and removes. Admin holds only the read rights. The Allocation and Offers screens need `offers.read`, which Sales, Finance and the Reviewer do not hold.
 
-Still to do here: the auditor's audit page, the client's date confirmation link, notifications for offers and replies, expiry on a timer, reschedule and cancellation with charges, the audit record, the all-audits list and the calendar, the payable raised when fieldwork ends, a selfie at check-in, internal review, and a separate database role for the restricted tables.
+Still to do here: the client's date confirmation link, notifications for offers and replies, expiry on a timer, billing the charge of a reschedule or cancellation, the payable raised when fieldwork ends, a selfie at check-in, internal review, and a separate database role for the restricted tables.
 
 ### 4.11 `portals`: schemes and tracking
 
