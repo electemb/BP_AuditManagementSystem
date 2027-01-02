@@ -104,7 +104,7 @@ erDiagram
 
 ### 4.3 `crm`: leads and clients
 
-Built in the Clients module (`src/Modules/Clients`). Table names are plural in the database.
+Built in the Clients module (`backend/src/Modules/Clients`). Table names are plural in the database.
 
 | Entity | Purpose | Key fields | Links to | Status |
 |---|---|---|---|---|
@@ -247,7 +247,7 @@ Still to do here: correcting or reversing a payment recorded by mistake, payment
 
 ### 4.9 `auditors`: the auditor pool
 
-Built as its own module (`src/Modules/Auditors`, schema `auditors`). It reads companies and schemes through the contracts of the Clients and Portals modules and holds no foreign keys into their schemas.
+Built as its own module (`backend/src/Modules/Auditors`, schema `auditors`). It reads companies and schemes through the contracts of the Clients and Portals modules and holds no foreign keys into their schemas.
 
 | Entity | Purpose | Key fields | Status |
 |---|---|---|---|
@@ -280,7 +280,7 @@ Still to do here: Excel import, audits done here in the audit history and perfor
 
 ### 4.10 `scheduling`: audits, dates, offers, visits, review
 
-Built as its own module (`src/Modules/Scheduling`, schema `scheduling`). It reads cleared engagements, sites and closed days from the Clients module (`ISchedulingFeed`), the roster from the Auditors module (`IAuditorRoster`) and scheme names from Portals, all through contracts, and holds no foreign keys into their schemas.
+Built as its own module (`backend/src/Modules/Scheduling`, schema `scheduling`). It reads cleared engagements, sites and closed days from the Clients module (`ISchedulingFeed`), the roster from the Auditors module (`IAuditorRoster`) and scheme names from Portals, all through contracts, and holds no foreign keys into their schemas.
 
 | Entity | Purpose | Key fields | Status |
 |---|---|---|---|

@@ -32,32 +32,32 @@ A CRM for an audit consultancy: clients from lead to payment, allocation of inte
 
 | Folder | Contents |
 |---|---|
-| `src/Crm.Api` | The API host (.NET 10, Minimal APIs) |
-| `src/BuildingBlocks` | `Crm.SharedKernel` (results, security, audit and file contracts), `Crm.Web.Common` (permission-based authorization) and `Crm.Infrastructure.Common` (audit log, file storage, field encryption) |
-| `src/Modules/Identity` | The identity module: Domain, Application, Infrastructure, Contracts, Endpoints |
-| `src/Modules/Clients` | Leads, companies, contacts, KYC documents, facilities, enrollments, consent records, client links, client research, rate cards, quotations, agreements, proformas, payments, bank accounts, tax invoices and credit notes, in the same five layers |
-| `src/Modules/Auditors` | The auditor pool: audit firms, auditors, qualifications, conflicts, leave and availability (schema `auditors`) |
-| `src/Modules/Scheduling` | Allocation and visits: audits, their dates, eligibility, offers, visits, expenses and their settings (schema `scheduling`) |
-| `src/Modules/Portals` | The scheme catalogue (Sedex SMETA, Higg FEM, SLCP). Scheme administration and portal tracking come later |
-| `tests` | Unit, architecture and integration tests |
-| `web` | The Next.js web application (App Router, server-side rendering) |
+| `backend/src/Crm.Api` | The API host (.NET 10, Minimal APIs) |
+| `backend/src/BuildingBlocks` | `Crm.SharedKernel` (results, security, audit and file contracts), `Crm.Web.Common` (permission-based authorization) and `Crm.Infrastructure.Common` (audit log, file storage, field encryption) |
+| `backend/src/Modules/Identity` | The identity module: Domain, Application, Infrastructure, Contracts, Endpoints |
+| `backend/src/Modules/Clients` | Leads, companies, contacts, KYC documents, facilities, enrollments, consent records, client links, client research, rate cards, quotations, agreements, proformas, payments, bank accounts, tax invoices and credit notes, in the same five layers |
+| `backend/src/Modules/Auditors` | The auditor pool: audit firms, auditors, qualifications, conflicts, leave and availability (schema `auditors`) |
+| `backend/src/Modules/Scheduling` | Allocation and visits: audits, their dates, eligibility, offers, visits, expenses and their settings (schema `scheduling`) |
+| `backend/src/Modules/Portals` | The scheme catalogue (Sedex SMETA, Higg FEM, SLCP). Scheme administration and portal tracking come later |
+| `backend/tests` | Unit, architecture and integration tests |
+| `frontend` | The Next.js web application (App Router, server-side rendering) |
 
 ## Run it locally
 
 You need the .NET 10 SDK, Node.js 20 or later, and PostgreSQL 15 or later installed (`initdb` and `pg_ctl` on your PATH).
 
 ```bash
-# 1. A PostgreSQL server for this project only, on port 5440 (data in .localdb/, no password)
-scripts/dev-db.sh start
+# 1. A PostgreSQL server for this project only, on port 5440 (data in backend/.localdb/, no password)
+backend/scripts/dev-db.sh start
 
 # 2. The API on http://localhost:5080. It creates the tables and the first administrator.
-dotnet run --project src/Crm.Api
+dotnet run --project backend/src/Crm.Api
 
 # 3. The web application on http://localhost:3000
-cd web && npm install && npm run dev
+cd frontend && npm install && npm run dev
 ```
 
-**First sign-in.** With an empty database the API creates the administrator `admin@blueplanet.example` with the password `BluePlanet-Admin-2027`. Sign in at http://localhost:3000 and set up an authenticator app when asked. Both values are under `Identity:BootstrapAdmin` in `src/Crm.Api/appsettings.Development.json`.
+**First sign-in.** With an empty database the API creates the administrator `admin@blueplanet.example` with the password `BluePlanet-Admin-2027`. Sign in at http://localhost:3000 and set up an authenticator app when asked. Both values are under `Identity:BootstrapAdmin` in `backend/src/Crm.Api/appsettings.Development.json`.
 
 The seed password works in Development only: the API refuses to start if `Identity:BootstrapAdmin:Password` is set in any other environment, and it never replaces a password the administrator has already chosen. Without it, the administrator gets an invitation link instead (in Development, look for `DEV ONLY invitation link` in the API log).
 
@@ -66,8 +66,8 @@ No email is sent yet. Invitation and password-reset links appear in the API log 
 ## Tests
 
 ```bash
-scripts/dev-db.sh start      # integration tests use the database bp_audit_crm_test
-dotnet test BpAuditCrm.slnx
+backend/scripts/dev-db.sh start      # integration tests use the database bp_audit_crm_test
+dotnet test backend/BpAuditCrm.slnx
 ```
 
 Set `CRM_TEST_DB` to a connection string to use another server. The test database is dropped and recreated on every run.
@@ -75,6 +75,7 @@ Set `CRM_TEST_DB` to a connection string to use another server. The test databas
 ## Database changes
 
 ```bash
+cd backend
 dotnet tool restore
 dotnet ef migrations add <Name> \
   --context CrmIdentityDbContext \
@@ -87,10 +88,10 @@ Each module owns one schema and one DbContext, so name the context and its proje
 
 | Schema | Context | Project |
 |---|---|---|
-| `identity` | `CrmIdentityDbContext` | `src/Modules/Identity/Crm.Identity.Infrastructure` |
-| `crm` | `ClientsDbContext` | `src/Modules/Clients/Crm.Clients.Infrastructure` |
-| `portals` | `PortalsDbContext` | `src/Modules/Portals/Crm.Portals.Infrastructure` |
-| `shared` | `SharedDbContext` | `src/BuildingBlocks/Crm.Infrastructure.Common` |
+| `identity` | `CrmIdentityDbContext` | `backend/src/Modules/Identity/Crm.Identity.Infrastructure` |
+| `crm` | `ClientsDbContext` | `backend/src/Modules/Clients/Crm.Clients.Infrastructure` |
+| `portals` | `PortalsDbContext` | `backend/src/Modules/Portals/Crm.Portals.Infrastructure` |
+| `shared` | `SharedDbContext` | `backend/src/BuildingBlocks/Crm.Infrastructure.Common` |
 
 The permissions a role starts with are applied only when the role is first created. To give an existing role a new permission, add a migration that inserts it (see `ClientModulePermissions`).
 

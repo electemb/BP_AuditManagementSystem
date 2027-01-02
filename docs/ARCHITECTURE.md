@@ -224,7 +224,7 @@ This follows FR-SCH-03/04 and the SRS §2.4 matrix. **Admin and Finance are not 
 ### 7.1 Solution layout
 
 ```
-src/
+backend/src/
   Crm.Api/                      # Host: auth, middleware, OpenAPI
   Crm.Worker/                   # Host: jobs, outbox dispatcher
   BuildingBlocks/
@@ -243,12 +243,12 @@ src/
     Auditors/                         # Built: audit firms, auditors, qualifications, conflicts, leave and availability (schema auditors)
     Scheduling/                       # Built so far: audits, dates, eligibility, offers, visits, expenses, settings (schema scheduling)
     Billing/ Payables/ ...
-tests/
+backend/tests/
   Crm.ArchitectureTests/
   Crm.<Module>.UnitTests/
   Crm.IntegrationTests/         # Testcontainers PostgreSQL
   Crm.AcceptanceTests/          # One test per retained SRS criterion
-web/                            # Next.js
+frontend/                       # Next.js
 ```
 
 ### 7.2 Key libraries
@@ -323,7 +323,7 @@ Event → audience and channel → disclosure guard → template → outbox → 
 - Tailwind + shadcn/ui with ElectEmb tokens, WCAG 2.1 AA, usable at 360 px. `next-intl` from the start, English at launch.
 
 ```
-web/src/app/
+frontend/src/app/
   (auth)/
   (office)/
     dashboard/
